@@ -40,6 +40,9 @@ func DecodeEvent(data []byte) (Event, error) {
 	if raw.Version != ProtocolVersion {
 		return Event{}, fmt.Errorf("%w: v must be %d", ErrInvalidEvent, ProtocolVersion)
 	}
+	if !validOperationID(raw.OperationID) {
+		return Event{}, fmt.Errorf("%w: operation_id must be nonblank ASCII, at most %d bytes", ErrInvalidEvent, MaxOperationIDLength)
+	}
 	if raw.Payload.Kind() != jsontext.KindBeginObject {
 		return Event{}, fmt.Errorf("%w: payload must be an object", ErrInvalidEvent)
 	}
@@ -47,9 +50,12 @@ func DecodeEvent(data []byte) (Event, error) {
 	if err != nil {
 		return Event{}, err
 	}
+	if err := payload.validate(); err != nil {
+		return Event{}, fmt.Errorf("%w: payload.%v", ErrInvalidEvent, err)
+	}
 	return Event{
 		Version: raw.Version, OperationID: raw.OperationID,
-		Type: raw.Type, Payload: payload,
+		Type: payload.eventType(), Payload: payload,
 	}, nil
 }
 
@@ -75,6 +81,11 @@ func decodePayload(kind EventType, data jsontext.Value) (Payload, error) {
 func decodeAs[T Payload](data jsontext.Value) (Payload, error) {
 	var p T
 	if err := json.Unmarshal(data, &p, json.RejectUnknownMembers(true), rejectNull); err != nil {
+		var field *json.SemanticError
+		if p.eventType() == EventSessionStarted && errors.Is(err, json.ErrUnknownName) &&
+			errors.As(err, &field) && field.JSONPointer == "/import_job_id" {
+			return nil, fmt.Errorf("%w: payload.import_job_id is not supported in P1", ErrInvalidEvent)
+		}
 		return nil, fmt.Errorf("%w: payload: %v", ErrInvalidEvent, err)
 	}
 	return p, nil

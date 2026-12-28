@@ -12,6 +12,7 @@ type Event struct {
 // Payload associates each concrete report with exactly one event type.
 type Payload interface {
 	eventType() EventType
+	validate() error
 }
 
 type SessionStarted struct {

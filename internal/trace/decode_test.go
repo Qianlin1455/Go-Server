@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-func demoEvents(t *testing.T) []jsontext.Value {
+func demoEvents(t testing.TB) []jsontext.Value {
 	t.Helper()
 	data, err := os.ReadFile("../../docs/Go-Server-v2.0-trace-demo.json")
 	if err != nil {
@@ -110,4 +110,27 @@ func TestDecodeEventSize(t *testing.T) {
 	if _, err := DecodeEvent(append(data, '\n')); !errors.Is(err, ErrEventTooLarge) {
 		t.Fatalf("expected size error, got %v", err)
 	}
+}
+
+func FuzzDecodeEvent(f *testing.F) {
+	for _, raw := range demoEvents(f) {
+		f.Add([]byte(raw))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		event, err := DecodeEvent(data)
+		if err != nil {
+			if event != (Event{}) || (!errors.Is(err, ErrInvalidEvent) && !errors.Is(err, ErrEventTooLarge)) {
+				t.Fatalf("unexpected rejection: %+v, %v", event, err)
+			}
+			return
+		}
+		encoded, err := json.Marshal(event)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := DecodeEvent(encoded)
+		if err != nil || !reflect.DeepEqual(got, event) {
+			t.Fatalf("round trip changed decoded event: %+v -> %+v, %v", event, got, err)
+		}
+	})
 }
