@@ -1,0 +1,30 @@
+# Go-Server v2.0 开发交接 · P0 → P1
+
+**工作目录**　`E:\Go-Server`，本地分支 `feat/trace-core`。P0 提交 `9b60611`，基于 `main` 的 `d7aebf9`。接手先运行 `git status -sb` 和 `git log -3 --oneline`，以现场状态为准，保留尚未提交的改动。
+
+## 按这个顺序阅读
+
+1. [开发路线](../Go-Server-v2.0改造方案与开发路线.md#learn-p1) 中的 PR 02，核对 02.1–02.4 的范围。
+2. [本项目事件协议](./protocol-v1.md) 和 [10 条演示事件](../Go-Server-v2.0-trace-demo.json)，以这两份文件作为实现和验收依据。
+3. [P0 基线](./baseline.md)。原有业务和数据库迁移均未改动，临时依赖已清理。PR 02 可以直接用 Go 单测开发。
+
+## 参考项目与源码入口
+
+[alaala-daka/MindTrail](https://github.com/alaala-daka/MindTrail) 展示了如何把编码 Agent 上报的事件组织成可交互的任务地图。以下链接固定到 [7901980](https://github.com/alaala-daka/MindTrail/tree/790198058b863c825fe26ec0bb2426fd632ba830)，便于后续按相同版本复核。先读当前阶段对应的一行即可。
+
+| 开发阶段 | MindTrail 阅读入口 | 在 Go-Server 中要解决的问题 |
+|---|---|---|
+| P1 · PR 02 | [事件协议](https://github.com/alaala-daka/MindTrail/blob/790198058b863c825fe26ec0bb2426fd632ba830/protocol/v1.md)、[事件投影](https://github.com/alaala-daka/MindTrail/blob/790198058b863c825fe26ec0bb2426fd632ba830/src/domain/project.ts)、[投影测试](https://github.com/alaala-daka/MindTrail/blob/790198058b863c825fe26ec0bb2426fd632ba830/src/domain/project.test.ts) | 一条事件如何改变节点和连线？如何证明分段回放与从头回放一致？ |
+| P1 · PR 03–04 | [本地网关](https://github.com/alaala-daka/MindTrail/blob/790198058b863c825fe26ec0bb2426fd632ba830/protocol/local-gateway.md)、[存储层](https://github.com/alaala-daka/MindTrail/blob/790198058b863c825fe26ec0bb2426fd632ba830/src-tauri/src/gateway/store.rs) | 怎样在事务内分配序号、识别重试，并从上一次已确认的位置继续读取？ |
+| P2 · Agent 接入 | [MCP 工具](https://github.com/alaala-daka/MindTrail/blob/790198058b863c825fe26ec0bb2426fd632ba830/src-tauri/src/producer/tools.rs)、[stdio](https://github.com/alaala-daka/MindTrail/blob/790198058b863c825fe26ec0bb2426fd632ba830/src-tauri/src/producer/mcp_stdio.rs)、[待发队列](https://github.com/alaala-daka/MindTrail/blob/790198058b863c825fe26ec0bb2426fd632ba830/src-tauri/src/producer/queue.rs) | 工具调用何时算排队、何时算提交？断线如何补发？ |
+| P3 · Web 工作台 | [图画布](https://github.com/alaala-daka/MindTrail/blob/790198058b863c825fe26ec0bb2426fd632ba830/src/graph/GraphCanvas.tsx)、[布局](https://github.com/alaala-daka/MindTrail/blob/790198058b863c825fe26ec0bb2426fd632ba830/src/graph/layout.ts) | 如何切换层级和调用视图，保留节点选择和视角？ |
+| P4 · 节点问答 | [源码定位](https://github.com/alaala-daka/MindTrail/blob/790198058b863c825fe26ec0bb2426fd632ba830/src-tauri/src/semantic/source.rs)、[证据组织](https://github.com/alaala-daka/MindTrail/blob/790198058b863c825fe26ec0bb2426fd632ba830/src-tauri/src/semantic/agent_evidence.rs) | 如何把选中节点关联到有权限读取、可核验的固定版本源码？ |
+
+**实现边界**　沿用 Go-Server 的 Go、Gin、GORM、MySQL 和 JWT，使用自己的事件名称与 HTTP 契约。MindTrail 的 Rust、Tauri、SQLite 和协议字段仅供对照。项目中的业务任务和一次 Agent 执行分开管理，执行结束不能自动验收业务任务。
+
+## 下一步只做 P1 · PR 02
+
+- 按协议先写 `TestReplayDemo`、`TestReplayInvalidReference`、`TestReplayAfterFinish`，再在 `internal/trace` 中实现事件类型、严格解码、`Apply` 和 `Replay`。
+- 逐条断言样例结果。第 6 条后只有层级边，第 7 条后出现 1 条调用边。第 10 条后有 6 个节点、5 条层级边、1 条调用边，会话 `completed`，仍保留 1 条 `not_run`。
+- 覆盖重复节点 ID、无效引用、非法状态、越界路径、未知字段、尾随 JSON 以及失败后状态不变。父子层级不能成环，调用边允许成环。对每个切分点比较分段与完整回放。
+- 运行 `go test ./internal/trace -count=1`，按实际结果更新 02.1–02.4。事务幂等、数据库迁移和 HTTP 路由留给 PR 03–04。MCP 与前端各自按后续阶段推进。

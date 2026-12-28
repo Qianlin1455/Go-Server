@@ -2,9 +2,11 @@
 
 **目标**　让开发者在浏览器里跟踪 Codex 正在做的任务，沿着功能、接口和调用关系找到对应版本的源码，最后凭测试记录决定是否验收。第一版用 Go-Server 观察它自己的开发过程。
 
+**参考项目**　[alaala-daka/MindTrail](https://github.com/alaala-daka/MindTrail) · [按阶段查看参考源码与 P1 接手步骤](./trace/handoff.md)。开发时以 [Go-Server 事件协议](./trace/protocol-v1.md) 为准。
+
 **文档状态**　P0 已完成，见 [基线记录](./trace/baseline.md) 和 [事件协议草案](./trace/protocol-v1.md)。P1–P5 尚未实施。基线为 [Go-Server main · d7aebf9](https://github.com/Qianlin1455/Go-Server/tree/d7aebf9dec0bb9ffeb91425c4736e92926eab73e)。下文新增的表、路由、文件、工期和性能指标均为建议。配套文件为 [10 条可回放的示例事件](./Go-Server-v2.0-trace-demo.json)。
 
-[里程碑](#milestones) · [技术栈总览](#tech-stack) · [现状与架构](#architecture) · [数据与接口](#contract) · [分阶段学习与开发](#roadmap) · [验收与发布](#release) · [后续版本](#later)
+[开发交接与参考源码](./trace/handoff.md) · [里程碑](#milestones) · [技术栈总览](#tech-stack) · [现状与架构](#architecture) · [数据与接口](#contract) · [分阶段学习与开发](#roadmap) · [验收与发布](#release) · [后续版本](#later)
 
 <a id="milestones"></a>
 ## 1. 先明确做到哪一步可以交付
@@ -240,7 +242,7 @@ scripts/e2e/trace-*.ps1              演示和故障验证脚本
 
 - [ ] 02.1 在 `internal/trace` 定义 `Event / SessionState / Node / Edge / Check`，统一 ID、枚举、长度和必填字段。采用按事件类型解析的结构体，拒绝未知字段和尾随 JSON。
 - [ ] 02.2 实现 `Apply(state, event)` 和 `Replay(events)`。回放只依赖输入，禁止读取当前时间、网络和数据库。无效事件不得留下部分修改。
-- [ ] 02.3 为示例每一步写表驱动测试。追加父节点不存在、重复 ID、循环调用、非法状态、路径越界和已结束后写入等负例。输出顺序固定，便于比较快照。
+- [ ] 02.3 为示例每一步写表驱动测试。验证调用边允许成环，父子层级保持无环。追加父节点不存在、重复节点 ID、非法状态、路径越界和已结束后写入等负例。输出顺序固定，便于比较快照。
 - [ ] 02.4 验证从头回放与分段回放一致。先跑 `go test ./internal/trace -count=1`，这一层不依赖外部组件。
 
 **PR 03｜迁移和存储**
