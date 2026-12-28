@@ -1,0 +1,55 @@
+{
+  "description": "离线示例，演示如何从问答接口追到模型调用前的证据检查。仅表示源码阅读，未运行测试。",
+  "reference": {
+    "repository": "Qianlin1455/Go-Server",
+    "revision_sha": "d7aebf9dec0bb9ffeb91425c4736e92926eab73e"
+  },
+  "session_id": "6af47dcd-235a-473f-8b7a-7e3b0fdb62fb",
+  "events": [
+    {
+      "v": 1, "operation_id": "demo-01", "type": "session.started",
+      "payload": {"title": "源码问答在什么情况下会跳过模型调用？", "agent": "fixture"}
+    },
+    {
+      "v": 1, "operation_id": "demo-02", "type": "node.added",
+      "payload": {"id": "evidence", "kind": "feature", "parent_id": "root", "label": "检查证据不足时的返回路径"}
+    },
+    {
+      "v": 1, "operation_id": "demo-03", "type": "node.added",
+      "payload": {"id": "ask-api", "kind": "api", "parent_id": "evidence", "label": "POST /api/v1/projects/:id/ai/ask"}
+    },
+    {
+      "v": 1, "operation_id": "demo-04", "type": "node.added",
+      "payload": {"id": "ask-service", "kind": "symbol", "parent_id": "evidence", "label": "AskService.Ask"}
+    },
+    {
+      "v": 1, "operation_id": "demo-05", "type": "node.added",
+      "payload": {"id": "handler-file", "kind": "file", "parent_id": "ask-api", "label": "ask_handler.go", "path": "internal/handler/ask_handler.go", "line_start": 86, "line_end": 86, "action": "read"}
+    },
+    {
+      "v": 1, "operation_id": "demo-06", "type": "node.added",
+      "payload": {"id": "service-file", "kind": "file", "parent_id": "ask-service", "label": "ask_service.go", "path": "internal/service/ask_service.go", "line_start": 40, "line_end": 63, "action": "read"}
+    },
+    {
+      "v": 1, "operation_id": "demo-07", "type": "edge.added",
+      "payload": {"from": "ask-api", "to": "ask-service", "kind": "calls", "location_id": "handler-file"}
+    },
+    {
+      "v": 1, "operation_id": "demo-08", "type": "check.reported",
+      "payload": {"node_id": "evidence", "name": "问答接口回归测试", "result": "not_run", "summary": "本例只核对源码分支，未运行测试。"}
+    },
+    {
+      "v": 1, "operation_id": "demo-09", "type": "node.status_changed",
+      "payload": {"id": "evidence", "status": "done"}
+    },
+    {
+      "v": 1, "operation_id": "demo-10", "type": "session.finished",
+      "payload": {"outcome": "completed", "summary": "检索证据不足时会提前返回，跳过模型调用。运行时行为尚未测试。"}
+    }
+  ],
+  "expected": {
+    "last_seq": 10, "status": "completed", "nodes_including_root": 6,
+    "contains_edges": 5, "calls_edges": 1, "checks": {"not_run": 1},
+    "business_task_updates": 0, "new_events_on_exact_retry": 0
+  }
+}
