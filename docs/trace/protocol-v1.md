@@ -1,6 +1,6 @@
 # Trace 事件协议 v1
 
-P0 契约草案，供 P1 编写测试和实现。当前主分支尚未提供以下接口。参见 [改造方案](../Go-Server-v2.0改造方案与开发路线.md)、[固定样例](../Go-Server-v2.0-trace-demo.json) 和 [基线记录](./baseline.md)。
+P1 已实现 [单条事件解码和校验](../../internal/trace/decode.go)。回放与以下 HTTP 接口尚待实现。参见 [改造方案](../Go-Server-v2.0改造方案与开发路线.md)、[固定样例](../Go-Server-v2.0-trace-demo.json) 和 [基线记录](./baseline.md)。
 
 ## 一次执行的边界
 
@@ -47,7 +47,7 @@ P0 契约草案，供 P1 编写测试和实现。当前主分支尚未提供以�
 
 ## 事件的前置条件和效果
 
-外层仅允许 `v / operation_id / type / payload`，其中 `v` 为整数 1。按类型严格解析 payload，拒绝未知字段和尾随 JSON。下表带问号的字段可省略。标题最长 200 字符，摘要最多 2 KiB。
+外层仅允许 `v / operation_id / type / payload`，其中 `v` 为整数 1。按类型严格解析 payload，字段名区分大小写，拒绝未知字段、重复键和尾随 JSON。下表带问号的字段可省略，显式 `null` 会被拒绝。必填文本不能全为空白。标题最长 200 个 Unicode 码点，摘要最多 2 KiB。可选的 `task_id` 使用正整数，解码为 `uint64`。
 
 | 类型 | payload | 状态变化 |
 |---|---|---|
@@ -58,7 +58,7 @@ P0 契约草案，供 P1 编写测试和实现。当前主分支尚未提供以�
 | `node.status_changed` | `id, status` | 仅更新功能节点。初始 `running`，可转 `blocked` 或 `done`，`blocked` 可恢复 `running` |
 | `session.finished` | `outcome, summary` | 执行进入 `completed / failed / cancelled`，保留未完成节点和检查结果。终态拒绝新事件 |
 
-文件节点另需 `path, action`，操作限 `read / create / modify / delete`。只接受仓库内相对路径，拒绝绝对路径、盘符、上级目录和控制字符。`line_start / line_end` 是从 1 开始的闭区间，起点不能大于终点。创建或删除时无法定位可同时省略。避免上报密钥、完整源码和未处理的命令输出。
+文件节点另需 `path, action`，操作限 `read / create / modify / delete`。只接受仓库内相对路径。校验时同时识别正斜杠和反斜杠，拒绝绝对路径、冒号、空路径段、`.`、`..` 和控制字符，保留上报原文。`line_start / line_end` 是从 1 开始的闭区间，起点不能大于终点。创建或删除时无法定位可同时省略。避免上报密钥、完整源码和未处理的命令输出。
 
 ## 顺序、幂等与错误
 

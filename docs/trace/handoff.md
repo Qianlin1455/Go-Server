@@ -1,4 +1,4 @@
-# Go-Server v2.0 开发交接 · P0 → P1
+# Go-Server v2.0 开发交接 · P1 PR 02
 
 **工作目录**　`E:\Go-Server`，本地分支 `feat/trace-core`。P0 提交 `9b60611`，基于 `main` 的 `d7aebf9`。接手先运行 `git status -sb` 和 `git log -3 --oneline`，以现场状态为准，保留尚未提交的改动。
 
@@ -22,9 +22,18 @@
 
 **实现边界**　沿用 Go-Server 的 Go、Gin、GORM、MySQL 和 JWT，使用自己的事件名称与 HTTP 契约。MindTrail 的 Rust、Tauri、SQLite 和协议字段仅供对照。项目中的业务任务和一次 Agent 执行分开管理，执行结束不能自动验收业务任务。
 
-## 下一步只做 P1 · PR 02
+## 02.1 已完成 · 单条事件从 JSON 到 Go 领域对象
 
-- 按协议先写 `TestReplayDemo`、`TestReplayInvalidReference`、`TestReplayAfterFinish`，再在 `internal/trace` 中实现事件类型、严格解码、`Apply` 和 `Replay`。
+1. [事件与载荷](../../internal/trace/event.go) 用统一的外层字段标识一次操作。以第 7 条为例，`demo-07` 是操作 ID，`ask-api` 是节点 ID。两种 ID 使用不同的 [Go 命名类型](../../internal/trace/types.go)，防止误传。事件在会话内的顺序以后由服务端分配。
+2. [DecodeEvent](../../internal/trace/decode.go) 先解码外层，暂存原始 `payload`，再按 `type` 选择具体结构体。因此即使 `payload` 在 `type` 前面，仍能严格检查它的字段。文件行号使用指针，能区分省略和显式传零。
+3. [字段校验](../../internal/trace/validate.go) 可以独立确认第 7 条的边类型是 `calls`、两端 ID 已填写。要确认两个节点确实存在并且 `handler-file` 是文件，必须知道之前发生了什么，这项检查由 02.2 的 `Apply` 负责。
+4. [SessionState](../../internal/trace/state.go) 用 map 按 ID 找节点，切片保留边和检查记录的顺序。通过来源序号可以查回创建节点、引入连线或报告检查的事件。多次同名检查要保留历史。
+
+在仓库根目录运行 `go test ./internal/trace -count=1 -cover` 和 `go vet ./internal/trace`。单独运行 `go test ./internal/trace -run '^TestDecodeEventDemo$' -v -count=1` 可逐条核对 10 个样例的类型和重新编码结果。这些测试还没有应用事件或生成地图。
+
+## 下一步 · 02.2–02.4
+
+- 按协议先写 `TestReplayDemo`、`TestReplayInvalidReference`、`TestReplayAfterFinish`。复用 [demoEvents](../../internal/trace/decode_test.go) 读取样例，再在 `internal/trace` 中实现 `Apply` 和 `Replay`。
 - 逐条断言样例结果。第 6 条后只有层级边，第 7 条后出现 1 条调用边。第 10 条后有 6 个节点、5 条层级边、1 条调用边，会话 `completed`，仍保留 1 条 `not_run`。
 - 覆盖重复节点 ID、无效引用、非法状态、越界路径、未知字段、尾随 JSON 以及失败后状态不变。父子层级不能成环，调用边允许成环。对每个切分点比较分段与完整回放。
 - 运行 `go test ./internal/trace -count=1`，按实际结果更新 02.1–02.4。事务幂等、数据库迁移和 HTTP 路由留给 PR 03–04。MCP 与前端各自按后续阶段推进。
