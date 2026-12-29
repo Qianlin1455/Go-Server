@@ -31,9 +31,14 @@
 
 在仓库根目录运行 `go test ./internal/trace -count=1 -cover` 和 `go vet ./internal/trace`。单独运行 `go test ./internal/trace -run '^TestDecodeEventDemo$' -v -count=1` 可逐条核对 10 个样例的类型和重新编码结果。这些测试还没有应用事件或生成地图。
 
-## 下一步 · 02.2–02.4
+## 02.2 已完成 · 从事件重建地图
 
-- 按协议先写 `TestReplayDemo`、`TestReplayInvalidReference`、`TestReplayAfterFinish`。复用 [demoEvents](../../internal/trace/decode_test.go) 读取样例，再在 `internal/trace` 中实现 `Apply` 和 `Replay`。
+- [Apply](../../internal/trace/apply.go) 在独立快照上应用一条事件，[Replay](../../internal/trace/replay.go) 从空状态重建有序历史。两者共用 `projection.advance`。节点与连线的处理在 [graph.go](../../internal/trace/graph.go)。
+- [回放验收测试](../../internal/trace/replay_test.go) 已覆盖第 6、7、10 条、缺少父节点和终态追加。运行 `go test ./internal/trace -run '^TestReplay' -count=1 -v`，或查看[改动与面试复习记录](../../改动/README.md)。
+
+## 下一步 · 02.3–02.4
+
+- 复用 [decodedDemo](../../internal/trace/replay_test.go) 加载固定样例。现有测试验证了关键位置，下一步补齐所有前缀的表驱动断言，按创建顺序输出节点供快照比较。
 - 逐条断言样例结果。第 6 条后只有层级边，第 7 条后出现 1 条调用边。第 10 条后有 6 个节点、5 条层级边、1 条调用边，会话 `completed`，仍保留 1 条 `not_run`。
 - 覆盖重复节点 ID、无效引用、非法状态、越界路径、未知字段、尾随 JSON 以及失败后状态不变。父子层级不能成环，调用边允许成环。对每个切分点比较分段与完整回放。
 - 运行 `go test ./internal/trace -count=1`，按实际结果更新 02.1–02.4。事务幂等、数据库迁移和 HTTP 路由留给 PR 03–04。MCP 与前端各自按后续阶段推进。

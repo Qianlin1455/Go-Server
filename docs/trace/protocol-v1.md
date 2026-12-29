@@ -1,6 +1,6 @@
 # Trace 事件协议 v1
 
-P1 已实现 [单条事件解码和校验](../../internal/trace/decode.go)。回放与以下 HTTP 接口尚待实现。参见 [改造方案](../Go-Server-v2.0改造方案与开发路线.md)、[固定样例](../Go-Server-v2.0-trace-demo.json) 和 [基线记录](./baseline.md)。
+P1 已实现 [单条事件解码和校验](../../internal/trace/decode.go)、[单步更新](../../internal/trace/apply.go) 和 [内存回放](../../internal/trace/replay.go)。以下 HTTP 接口尚待实现。参见 [改造方案](../Go-Server-v2.0改造方案与开发路线.md)、[固定样例](../Go-Server-v2.0-trace-demo.json) 和 [基线记录](./baseline.md)。
 
 ## 一次执行的边界
 
@@ -76,6 +76,8 @@ P1 已实现 [单条事件解码和校验](../../internal/trace/decode.go)。回
 
 ## P1 回放断言
 
+纯 Go 回放的输入是同一会话内已按序排列、已排除传输重试的事件。`Replay(nil)` 返回零值状态。`Apply` 每成功接受一条事件，`LastSeq` 增加 1，失败返回原状态与错误。`Replay` 在第一个错误处停止，返回空状态与包含输入位置的错误。两者共用事件规则，不解析 `operation_id` 中的数字。两个不同操作上报同一条关系时，保留第一次出现的边及来源序号，两个操作都计入序号。
+
 | 序号 | 操作 | 累计节点 / 层级边 / 调用边 | 可见结果 |
 |---|---|---|---|
 | 1 | 开始调查 | 1 / 0 / 0 | 根节点运行中 |
@@ -89,4 +91,4 @@ P1 已实现 [单条事件解码和校验](../../internal/trace/decode.go)。回
 | 9 | 完成功能 | 6 / 5 / 1 | 功能 `done`，会话仍在执行 |
 | 10 | 结束调查 | 6 / 5 / 1 | `completed`，测试仍未运行，业务任务更新数为 0 |
 
-P1 先实现 `TestReplayDemo`、`TestReplayInvalidReference`、`TestReplayAfterFinish`。另在存储层检查原样重发 10 条后新增 0 条、同键改内容冲突、重试首事件不重复建会话、写失败后无序号间隙。
+02.2 已实现 [TestReplayDemo、TestReplayInvalidReference 和 TestReplayAfterFinish](../../internal/trace/replay_test.go)。后续在存储层检查原样重发 10 条后新增 0 条、同键改内容冲突、重试首事件不重复建会话、写失败后无序号间隙。
