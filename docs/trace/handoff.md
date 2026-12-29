@@ -1,6 +1,6 @@
 # Go-Server v2.0 开发交接 · P1 PR 02
 
-**工作目录**　`E:\Go-Server`，本地分支 `feat/trace-core`。P0 提交 `9b60611`，基于 `main` 的 `d7aebf9`。接手先运行 `git status -sb` 和 `git log -3 --oneline`，以现场状态为准，保留尚未提交的改动。
+**工作目录**　`E:\Go-Server`。P0 提交 `9b60611`，基于 `main` 的 `d7aebf9`。02.1–02.2 已随 [PR #1](https://github.com/Qianlin1455/Go-Server/pull/1) 合并，02.3 从 `3f7aaa6` 建立 `test/trace-replay-02-3` 分支。接手先运行 `git status -sb` 和 `git log -3 --oneline`，以现场状态为准，保留尚未提交的改动。
 
 ## 按这个顺序阅读
 
@@ -36,9 +36,12 @@
 - [Apply](../../internal/trace/apply.go) 在独立快照上应用一条事件，[Replay](../../internal/trace/replay.go) 从空状态重建有序历史。两者共用 `projection.advance`。节点与连线的处理在 [graph.go](../../internal/trace/graph.go)。
 - [回放验收测试](../../internal/trace/replay_test.go) 已覆盖第 6、7、10 条、缺少父节点和终态追加。运行 `go test ./internal/trace -run '^TestReplay' -count=1 -v`，或查看[改动与面试复习记录](../../改动/README.md)。
 
-## 下一步 · 02.3–02.4
+## 02.3 已完成 · 逐条验证与异常测试
 
-- 复用 [decodedDemo](../../internal/trace/replay_test.go) 加载固定样例。现有测试验证了关键位置，下一步补齐所有前缀的表驱动断言，按创建顺序输出节点供快照比较。
-- 逐条断言样例结果。第 6 条后只有层级边，第 7 条后出现 1 条调用边。第 10 条后有 6 个节点、5 条层级边、1 条调用边，会话 `completed`，仍保留 1 条 `not_run`。
-- 覆盖重复节点 ID、无效引用、非法状态、越界路径、未知字段、尾随 JSON 以及失败后状态不变。父子层级不能成环，调用边允许成环。对每个切分点比较分段与完整回放。
-- 运行 `go test ./internal/trace -count=1`，按实际结果更新 02.1–02.4。事务幂等、数据库迁移和 HTTP 路由留给 PR 03–04。MCP 与前端各自按后续阶段推进。
+- [TestReplayDemo](../../internal/trace/replay_test.go) 逐条核对 10 个回放位置。用 [OrderedNodes](../../internal/trace/state.go) 按创建顺序比较节点，边和检查按上报顺序比较。单独定位第 8 条可运行 `go test ./internal/trace -run '^TestReplayDemo$/^demo-08$' -count=1 -v`。
+- [图测试](../../internal/trace/graph_test.go) 检查层级无环，允许调用与导入成环。`assertRejected` 统一核对单步失败时状态不变、完整回放失败时返回空状态及首个出错位置。详见[02.3 分步记录](../../改动/02.3-逐条验证事件回放与异常处理.md)。
+
+## 下一步 · 02.4
+
+- 现有 `TestReplaySeventhEvent` 只比较了从第 6 条到第 7 条的单步更新与从头回放。下一步复用 `decodedDemo`，对每个切分点比较分段与完整回放，包含空前缀和空后缀。
+- 运行 `go test ./internal/trace -count=1` 后按实际结果更新 02.4。事务幂等、数据库迁移和 HTTP 路由留给 PR 03–04。MCP 与前端各自按后续阶段推进。
