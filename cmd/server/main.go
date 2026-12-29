@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 
 	"GoServer/internal/cache"
@@ -251,7 +252,7 @@ func main() {
 	// 5. 注册全局 Middleware
 	// ========================================
 	r.Use(midware.RequestID())
-	r.Use(gin.Logger())
+	r.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipQueryString: true}))
 
 	r.Use(gin.CustomRecovery(func(c *gin.Context, recovered any) {
 		c.Abort()
@@ -345,13 +346,33 @@ func main() {
 		private.GET("/imports/:id", handler.GetImportJob(importService))
 		sourceHandler.RegisterRoutes(private)
 		askHandler.RegisterRoutes(private)
+		if enabled("TRACE_ENABLED", true) {
+			traceSvc := service.NewTraceService(db)
+			handler.NewTraceHandler(traceSvc).RegisterRoutes(private)
+		}
 	}
 	// ========================================
 	// 7. 启动 HTTP Server
 	// ========================================
-	log.Println("Go-Server starting on :8080")
+	addr := os.Getenv("SERVER_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:8080"
+	}
+	log.Printf("Go-Server starting on %s", addr)
 
-	if err := r.Run(":8080"); err != nil {
+	if err := r.Run(addr); err != nil {
 		log.Fatalf("HTTP 服务启动失败: %v", err)
 	}
+}
+
+func enabled(key string, fallback bool) bool {
+	value, ok := os.LookupEnv(key)
+	if !ok {
+		return fallback
+	}
+	on, err := strconv.ParseBool(value)
+	if err != nil {
+		log.Fatalf("%s must be a boolean", key)
+	}
+	return on
 }

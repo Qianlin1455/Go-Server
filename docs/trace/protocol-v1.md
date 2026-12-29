@@ -1,6 +1,6 @@
 # Trace 事件协议 v1
 
-P1 已实现 [单条事件解码和校验](../../internal/trace/decode.go)、[单步更新](../../internal/trace/apply.go) 和 [内存回放](../../internal/trace/replay.go)。以下 HTTP 接口尚待实现。参见 [改造方案](../Go-Server-v2.0改造方案与开发路线.md)、[固定样例](../Go-Server-v2.0-trace-demo.json) 和 [基线记录](./baseline.md)。
+P1 已实现 [单条事件解码和校验](../../internal/trace/decode.go)、[单步更新](../../internal/trace/apply.go) 和 [内存回放](../../internal/trace/replay.go)。[HTTP 接口](./api.md)已在私有组注册。参见 [改造方案](../Go-Server-v2.0改造方案与开发路线.md)、[固定样例](../Go-Server-v2.0-trace-demo.json) 和 [基线记录](./baseline.md)。
 
 ## 一次执行的边界
 
