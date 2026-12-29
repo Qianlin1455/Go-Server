@@ -52,6 +52,12 @@
 - 从 `02483eb` 建立 `feat/trace-migration-03-1` 分支。[000018](../../migrations/000018_create_trace_sessions_events.up.sql) 新建 `trace_sessions` 和 `trace_events`。操作编号使用 `utf8mb4_0900_bin` 保留末尾空格，需要 MySQL 8.0.17 及以上。使用 UTC 连接。
 - [数据库约束测试](../../internal/database/trace_schema_test.go) 需要设置 `TEST_MYSQL_DSN` 指向已升级的 `go_server_test`。运行 `go test ./internal/database -run '^TestTraceSchema$' -count=1 -v`，确认没有跳过。测试数据在同一事务内回滚。迁移回退会删除全部 Trace 历史，只在一次性实例演练。详见[03.1 分步记录](../../改动/03.1-给会话和事件建表.md)。
 
-## 下一步 · 03.2
+## 03.2 已完成 · 会话与事件仓储层
 
-在仓储层按项目和用户查会话、锁行、查操作编号、写事件、更新进度和分页读取。有事务时沿用传入的连接。任务外键仅包含任务与用户，服务还需校验同一项目。P1 继续拒绝绑定快照。唯一键不能单独保证连续序号或识别同键不同内容，事务追加和重试回执留给 PR 04。
+- [持久化模型](../../internal/model/trace.go) 映射两张表。[会话仓储](../../internal/repository/trace_session.go) 使用 `TraceScope` 限定用户、项目和会话。创建时检查可选任务所属项目，列表按 `updated_at DESC, id DESC` 翻页。加锁查询需在调用方事务内执行。
+- [事件仓储](../../internal/repository/trace_event.go) 支持按操作编号查询已有记录。将 `Apply` 的 `LastSeq` 和 `Status` 传给 `AppendTraceEvent`，调用方必须把错误返回给 `repository.Transaction`。事件分页只读已确认的上界以内，序号缺失会报错。多页回放需复用同一个可重复读事务。
+- 指向隔离的 `go_server_test`，运行 `go test ./internal/repository -run '^TestTrace' -count=1 -v`。详见 [03.2 仓储层总览](../../改动/03.2-用仓储层读写会话和事件.md)和[多连接实验](../../改动/03.2.4-用独立连接验证行锁和回滚.md)。03.1 和 03.2 对应 [PR #3](https://github.com/Qianlin1455/Go-Server/pull/3)。
+
+## 下一步 · 03.3
+
+在一次性测试库上系统验证空库安装和带 v1 数据的升级，核对原有表与样本。回退 000018 会删除 Trace 历史。项目可写性、重试内容比较、HTTP 回执和并发追加留给 PR 04，P1 继续拒绝绑定快照。

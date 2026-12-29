@@ -4,7 +4,7 @@
 
 **参考项目**　[alaala-daka/MindTrail](https://github.com/alaala-daka/MindTrail) · [按阶段查看参考源码与 P1 接手步骤](./trace/handoff.md)。开发时以 [Go-Server 事件协议](./trace/protocol-v1.md) 为准。
 
-**文档状态**　P0 已完成，见 [基线记录](./trace/baseline.md) 和 [事件协议](./trace/protocol-v1.md)。P1 的 PR 02 已完成 02.1 领域模型与单条事件解码、[02.2 单步更新与回放](../改动/02.2-把事件还原成任务地图.md)、[02.3 逐条验证与异常处理](../改动/02.3-逐条验证事件回放与异常处理.md) 和 [02.4 分段回放一致性验证](../改动/02.4-验证分段回放与从头回放一致.md)。PR 03 已完成 [03.1 会话表和事件表迁移](../改动/03.1-给会话和事件建表.md)，下一步为 [03.2 仓储层](#learn-p1)。基线为 [Go-Server main · d7aebf9](https://github.com/Qianlin1455/Go-Server/tree/d7aebf9dec0bb9ffeb91425c4736e92926eab73e)。未实现的表、路由、文件、工期和性能指标均为建议。配套文件为 [10 条可回放的示例事件](./Go-Server-v2.0-trace-demo.json)。
+**文档状态**　P0 已完成，见 [基线记录](./trace/baseline.md) 和 [事件协议](./trace/protocol-v1.md)。P1 的 PR 02 已完成 02.1 领域模型与单条事件解码、[02.2 单步更新与回放](../改动/02.2-把事件还原成任务地图.md)、[02.3 逐条验证与异常处理](../改动/02.3-逐条验证事件回放与异常处理.md) 和 [02.4 分段回放一致性验证](../改动/02.4-验证分段回放与从头回放一致.md)。PR 03 已完成 [03.1 会话表和事件表迁移](../改动/03.1-给会话和事件建表.md) 和 [03.2 会话与事件仓储层](../改动/03.2-用仓储层读写会话和事件.md)，下一步为 [03.3 旧数据升级验证](#learn-p1)。基线为 [Go-Server main · d7aebf9](https://github.com/Qianlin1455/Go-Server/tree/d7aebf9dec0bb9ffeb91425c4736e92926eab73e)。未实现的表、路由、文件、工期和性能指标均为建议。配套文件为 [10 条可回放的示例事件](./Go-Server-v2.0-trace-demo.json)。
 
 [开发交接与参考源码](./trace/handoff.md) · [里程碑](#milestones) · [技术栈总览](#tech-stack) · [现状与架构](#architecture) · [数据与接口](#contract) · [分阶段学习与开发](#roadmap) · [验收与发布](#release) · [后续版本](#later)
 
@@ -248,7 +248,7 @@ scripts/e2e/trace-*.ps1              演示和故障验证脚本
 **PR 03｜迁移和存储**
 
 - [x] 03.1 增加 [000018 升级](../migrations/000018_create_trace_sessions_events.up.sql)和[回退](../migrations/000018_create_trace_sessions_events.down.sql)文件。先建会话后建事件，回退时顺序相反。已核对旧表 ID 类型、外键和字符集，并在隔离 MySQL 验证[表约束](../internal/database/trace_schema_test.go)。
-- [ ] 03.2 编写按权限查会话、锁定会话、查操作键、追加、更新游标、分页取事件的仓储函数。有事务的调用必须使用传入的连接。
+- [x] 03.2 实现[会话创建、归属查询、锁行与列表](../internal/repository/trace_session.go)和[操作键查询、事件追加、进度更新与分页](../internal/repository/trace_event.go)。通过[多连接测试](../internal/repository/trace_transaction_test.go)验证传入事务的行锁、读快照和失败回滚。
 - [ ] 03.3 在空测试库验证完整 up，再在有 v1 样本的临时库验证升级。仅对可丢弃的测试库演练 down 一步再 up，核对旧表记录数和抽样内容。
 - [ ] 03.4 对长会话事件读取和项目列表执行 `EXPLAIN`，确认命中预期索引。记录 100、1,000、5,000 条事件的回放耗时，保留基线。
 
