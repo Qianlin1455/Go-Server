@@ -1,12 +1,12 @@
-# Go-Server v2.0 开发交接 · P1 PR 02
+# Go-Server v2.0 开发交接 · P1 PR 03
 
 **工作目录**　`E:\Go-Server`。P0 提交 `9b60611`，基于 `main` 的 `d7aebf9`。02.1–02.2 已随 [PR #1](https://github.com/Qianlin1455/Go-Server/pull/1) 合并，02.3 从 `3f7aaa6` 建立 `test/trace-replay-02-3` 分支。接手先运行 `git status -sb` 和 `git log -3 --oneline`，以现场状态为准，保留尚未提交的改动。
 
 ## 按这个顺序阅读
 
-1. [开发路线](../Go-Server-v2.0改造方案与开发路线.md#learn-p1) 中的 PR 02，核对 02.1–02.4 的范围。
+1. [开发路线](../Go-Server-v2.0改造方案与开发路线.md#learn-p1) 中的 PR 03，核对 03.1–03.4 的范围。
 2. [本项目事件协议](./protocol-v1.md) 和 [10 条演示事件](../Go-Server-v2.0-trace-demo.json)，以这两份文件作为实现和验收依据。
-3. [P0 基线](./baseline.md)。原有业务和数据库迁移均未改动，临时依赖已清理。PR 02 可以直接用 Go 单测开发。
+3. [P0 基线](./baseline.md) 记录了 v1 回归和隔离测试环境。现在最新迁移为 000018，验证数据库功能时使用单独的测试实例。
 
 ## 参考项目与源码入口
 
@@ -45,4 +45,13 @@
 
 - [切分点测试](../../internal/trace/replay_split_test.go) 将原来的第 6 条到第 7 条对照扩展到演示数据的 11 个切分点和扩展数据的 15 个切分点。每次 `Apply` 后与独立的 `Replay` 结果比较，结束后回查历史快照。扩展数据还覆盖了重复连线、同名检查和失败终态。
 - 运行 `go test ./internal/trace -run '^TestReplay(All|Extended)Splits$' -count=1 -v` 可分别查看 26 个切分点，运行 `go test ./internal/trace -count=1` 可检查整个包。详见[02.4 总览与故障实验](../../改动/02.4-验证分段回放与从头回放一致.md)。
-- 02.3 和 02.4 对应 [PR #2](https://github.com/Qianlin1455/Go-Server/pull/2)。路线中的 PR 02 纯 Go 领域模型已完成。数据库迁移、事务幂等和 HTTP 路由仍留给 PR 03–04。
+- 02.3 和 02.4 对应 [PR #2](https://github.com/Qianlin1455/Go-Server/pull/2)。路线中的 PR 02 纯 Go 领域模型已完成。
+
+## 03.1 已完成 · 会话与事件的 MySQL 迁移
+
+- 从 `02483eb` 建立 `feat/trace-migration-03-1` 分支。[000018](../../migrations/000018_create_trace_sessions_events.up.sql) 新建 `trace_sessions` 和 `trace_events`。操作编号使用 `utf8mb4_0900_bin` 保留末尾空格，需要 MySQL 8.0.17 及以上。使用 UTC 连接。
+- [数据库约束测试](../../internal/database/trace_schema_test.go) 需要设置 `TEST_MYSQL_DSN` 指向已升级的 `go_server_test`。运行 `go test ./internal/database -run '^TestTraceSchema$' -count=1 -v`，确认没有跳过。测试数据在同一事务内回滚。迁移回退会删除全部 Trace 历史，只在一次性实例演练。详见[03.1 分步记录](../../改动/03.1-给会话和事件建表.md)。
+
+## 下一步 · 03.2
+
+在仓储层按项目和用户查会话、锁行、查操作编号、写事件、更新进度和分页读取。有事务时沿用传入的连接。任务外键仅包含任务与用户，服务还需校验同一项目。P1 继续拒绝绑定快照。唯一键不能单独保证连续序号或识别同键不同内容，事务追加和重试回执留给 PR 04。

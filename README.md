@@ -78,7 +78,7 @@ internal/
   githubclient/ llmclient/              GitHub 与模型 HTTP 客户端
   worker/ publisher/ consumer/         异步执行和交付
 events/             ImportRequested 与 DLQ 消息定义
-migrations/         000001–000017，配套 up/down SQL
+migrations/         000001–000018，配套 up/down SQL
 scripts/e2e/        导入主链路与故障注入
 docs/               API、可靠性、实验与验证材料
 ```
@@ -87,7 +87,9 @@ docs/               API、可靠性、实验与验证材料
 
 ### 1. MySQL、迁移与环境
 
-准备 Go 1.27.1、MySQL 8.0、Docker Compose 以及带 MySQL 驱动的 `migrate` CLI。从仓库根目录执行。Compose 提供 Redis 和 Kafka，MySQL 需另外启动。示例使用本地 MySQL 端口 `3307`，请按实际端口和授权账号替换占位符。
+准备 Go 1.27.1、MySQL 8.0.17 或更高版本、Docker Compose 以及带 MySQL 驱动的 `migrate` CLI。从仓库根目录执行。Compose 提供 Redis 和 Kafka，MySQL 需另外启动。示例使用本地 MySQL 端口 `3307`，请按实际端口和授权账号替换占位符。
+
+[迁移 000018](./migrations/000018_create_trace_sessions_events.up.sql) 新增 Trace 会话表与事件表。操作编号使用 `utf8mb4_0900_bin` 区分大小写和末尾空格。请为数据库连接设置 UTC 时区。回退该版本会删除两张表和其中的历史数据，详见[隔离库验证记录](./改动/03.1.4-在隔离库验证约束和回退.md)。
 
 ```powershell
 mysql -h 127.0.0.1 -P 3307 -u root -p -e "CREATE DATABASE IF NOT EXISTS go_db CHARACTER SET utf8mb4"

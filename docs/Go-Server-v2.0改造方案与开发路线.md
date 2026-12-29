@@ -4,7 +4,7 @@
 
 **参考项目**　[alaala-daka/MindTrail](https://github.com/alaala-daka/MindTrail) · [按阶段查看参考源码与 P1 接手步骤](./trace/handoff.md)。开发时以 [Go-Server 事件协议](./trace/protocol-v1.md) 为准。
 
-**文档状态**　P0 已完成，见 [基线记录](./trace/baseline.md) 和 [事件协议](./trace/protocol-v1.md)。P1 的 PR 02 已完成 02.1 领域模型与单条事件解码、[02.2 单步更新与回放](../改动/02.2-把事件还原成任务地图.md)、[02.3 逐条验证与异常处理](../改动/02.3-逐条验证事件回放与异常处理.md) 和 [02.4 分段回放一致性验证](../改动/02.4-验证分段回放与从头回放一致.md)。[PR 03–04](#learn-p1) 待开发。基线为 [Go-Server main · d7aebf9](https://github.com/Qianlin1455/Go-Server/tree/d7aebf9dec0bb9ffeb91425c4736e92926eab73e)。下文新增的表、路由、文件、工期和性能指标均为建议。配套文件为 [10 条可回放的示例事件](./Go-Server-v2.0-trace-demo.json)。
+**文档状态**　P0 已完成，见 [基线记录](./trace/baseline.md) 和 [事件协议](./trace/protocol-v1.md)。P1 的 PR 02 已完成 02.1 领域模型与单条事件解码、[02.2 单步更新与回放](../改动/02.2-把事件还原成任务地图.md)、[02.3 逐条验证与异常处理](../改动/02.3-逐条验证事件回放与异常处理.md) 和 [02.4 分段回放一致性验证](../改动/02.4-验证分段回放与从头回放一致.md)。PR 03 已完成 [03.1 会话表和事件表迁移](../改动/03.1-给会话和事件建表.md)，下一步为 [03.2 仓储层](#learn-p1)。基线为 [Go-Server main · d7aebf9](https://github.com/Qianlin1455/Go-Server/tree/d7aebf9dec0bb9ffeb91425c4736e92926eab73e)。未实现的表、路由、文件、工期和性能指标均为建议。配套文件为 [10 条可回放的示例事件](./Go-Server-v2.0-trace-demo.json)。
 
 [开发交接与参考源码](./trace/handoff.md) · [里程碑](#milestones) · [技术栈总览](#tech-stack) · [现状与架构](#architecture) · [数据与接口](#contract) · [分阶段学习与开发](#roadmap) · [验收与发布](#release) · [后续版本](#later)
 
@@ -125,7 +125,7 @@ scripts/e2e/trace-*.ps1              演示和故障验证脚本
 | `trace_sessions` | `id CHAR(36) ASCII` 主键，`project_id / user_id BIGINT UNSIGNED`，可空 `task_id / import_job_id / revision_sha`，`title / agent / status / last_seq / started_at / updated_at / ended_at` | 索引 `(project_id,user_id,updated_at,id)` 和 `(task_id,user_id,id)`，项目组合外键沿用 v1 |
 | `trace_events` | `session_id / seq / operation_id / v / type / payload JSON / created_at`。这里 `session_id` 与会话主键同型，`seq` 为 `BIGINT UNSIGNED` | 主键 `(session_id,seq)`，唯一键 `(session_id,operation_id)`，外键指向会话。读事件前先查会话归属 |
 
-- `operation_id` 建议 `VARCHAR(64) ASCII COLLATE ascii_bin`，会话 ID 使用规范小写 UUID。时间用 UTC、毫秒精度。数据库的大整数 ID 和序号对 Web 输出为十进制字符串，避免 JavaScript 数字精度损失。样例中的 `expected` 是测试断言，数量和小序号使用数字。
+- `operation_id` 使用 `VARCHAR(64) COLLATE utf8mb4_0900_bin` 并用 `CHECK` 限制为非空白 ASCII，保留大小写和末尾空格的区别，见[字符比较实验](../改动/03.1.3-用两组键保护顺序和操作编号.md)。会话 ID 使用规范小写 UUID。时间用 UTC、毫秒精度。数据库的大整数 ID 和序号对 Web 输出为十进制字符串，避免 JavaScript 数字精度损失。样例中的 `expected` 是测试断言，数量和小序号使用数字。
 - `task_id` 通过同一用户、同一项目下的查询校验。快照字段同时为空或同时有值，服务端从成功的导入记录复制版本。v2.0 仅在会话创建时绑定，创建后不可静默换版本。
 - 原始事件只追加。会话表的状态和游标与事件一起提交。图缓存可丢弃。若实测大图太慢，再增加按 `session_id + as_of_seq` 保存的快照或节点、边查询表，并提供由原始事件重建和校验的命令。
 
@@ -247,7 +247,7 @@ scripts/e2e/trace-*.ps1              演示和故障验证脚本
 
 **PR 03｜迁移和存储**
 
-- [ ] 03.1 增加 `000018_create_trace_sessions_events.up.sql` 和对应 down 文件。先建会话后建事件，回退时顺序相反。检查旧表 ID 类型、外键和字符集。
+- [x] 03.1 增加 [000018 升级](../migrations/000018_create_trace_sessions_events.up.sql)和[回退](../migrations/000018_create_trace_sessions_events.down.sql)文件。先建会话后建事件，回退时顺序相反。已核对旧表 ID 类型、外键和字符集，并在隔离 MySQL 验证[表约束](../internal/database/trace_schema_test.go)。
 - [ ] 03.2 编写按权限查会话、锁定会话、查操作键、追加、更新游标、分页取事件的仓储函数。有事务的调用必须使用传入的连接。
 - [ ] 03.3 在空测试库验证完整 up，再在有 v1 样本的临时库验证升级。仅对可丢弃的测试库演练 down 一步再 up，核对旧表记录数和抽样内容。
 - [ ] 03.4 对长会话事件读取和项目列表执行 `EXPLAIN`，确认命中预期索引。记录 100、1,000、5,000 条事件的回放耗时，保留基线。
