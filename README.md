@@ -189,6 +189,15 @@ go run ./cmd/worker
 
 ## 测试、演示与边界
 
+单独复验 [Trace 迁移 000018](./改动/03.3-验证空库安装和旧数据升级.md) 时，在新的 PowerShell 终端运行下面两行。需要 PATH 中有 `mysqld` 和带 MySQL 驱动的 `migrate`，并使用能启动本地 MySQL 的普通账号。测试会自行创建临时实例，验证空库安装和带旧数据的 17 → 18 → 17 → 18，不使用现有数据库连接配置。回退只在本次临时实例执行。
+
+```powershell
+$env:TRACE_MIGRATION_TEST = '1'
+go test ./internal/database -run '^TestTraceMigration$' -count=1 -v
+```
+
+确认输出有 `--- PASS: TestTraceMigration`。未设置开关时该用例会跳过。
+
 | 验证范围 | 仓库中的测试依据 |
 | --- | --- |
 | 单元与 HTTP | `internal/security/jwt_test.go`、`internal/service/task_state_test.go`、`internal/llmclient/client_test.go`，覆盖签发验签、状态转换和模型协议、超时、异常响应。 |

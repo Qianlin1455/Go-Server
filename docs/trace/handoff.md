@@ -58,6 +58,11 @@
 - [事件仓储](../../internal/repository/trace_event.go) 支持按操作编号查询已有记录。将 `Apply` 的 `LastSeq` 和 `Status` 传给 `AppendTraceEvent`，调用方必须把错误返回给 `repository.Transaction`。事件分页只读已确认的上界以内，序号缺失会报错。多页回放需复用同一个可重复读事务。
 - 指向隔离的 `go_server_test`，运行 `go test ./internal/repository -run '^TestTrace' -count=1 -v`。详见 [03.2 仓储层总览](../../改动/03.2-用仓储层读写会话和事件.md)和[多连接实验](../../改动/03.2.4-用独立连接验证行锁和回滚.md)。03.1 和 03.2 对应 [PR #3](https://github.com/Qianlin1455/Go-Server/pull/3)。
 
-## 下一步 · 03.3
+## 03.3 已完成 · 空库安装和旧数据升级验证
 
-在一次性测试库上系统验证空库安装和带 v1 数据的升级，核对原有表与样本。回退 000018 会删除 Trace 历史。项目可写性、重试内容比较、HTTP 回执和并发追加留给 PR 04，P1 继续拒绝绑定快照。
+- [TestTraceMigration](../../internal/database/trace_migration_test.go) 需要本机提供 `mysqld` 和带 MySQL 驱动的 `migrate`。在新的 PowerShell 终端先运行 `$env:TRACE_MIGRATION_TEST = '1'`，再运行 `go test ./internal/database -run '^TestTraceMigration$' -count=1 -v`。确认没有跳过。测试会[自行启动一次性 MySQL](../../internal/database/trace_mysql_test.go)，不用现有 DSN。
+- 空库安装到 18，与版本 17 写入[旧业务样本](../../internal/database/testdata/trace_v17.sql)后升级的 Trace 表定义一致。临时库升级、回退和重新升级时，逐次对照 13 张旧表共 25 条记录。回退会丢失 Trace 历史。详见 [03.3 验收记录](../../改动/03.3-验证空库安装和旧数据升级.md)。
+
+## 下一步 · 03.4
+
+对长会话读取和项目列表执行 `EXPLAIN`，核对索引并记录不同事件数量下的回放耗时。项目可写性、重试内容比较、HTTP 回执和并发追加留给 PR 04，P1 继续拒绝绑定快照。
