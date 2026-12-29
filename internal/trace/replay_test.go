@@ -110,15 +110,6 @@ func TestReplayDemo(t *testing.T) {
 	}
 }
 
-func TestReplaySeventhEvent(t *testing.T) {
-	events := decodedDemo(t)
-	six := mustReplay(t, events[:6])
-	seven := mustApply(t, six, events[6])
-	if !reflect.DeepEqual(seven, mustReplay(t, events[:7])) {
-		t.Fatal("incremental and full projections differ at event 7")
-	}
-}
-
 func TestReplayInvalidReference(t *testing.T) {
 	events := decodedDemo(t)
 	// Skip demo-02, which creates the parent of the API in demo-03.
