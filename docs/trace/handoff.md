@@ -41,7 +41,8 @@
 - [TestReplayDemo](../../internal/trace/replay_test.go) 逐条核对 10 个回放位置。用 [OrderedNodes](../../internal/trace/state.go) 按创建顺序比较节点，边和检查按上报顺序比较。单独定位第 8 条可运行 `go test ./internal/trace -run '^TestReplayDemo$/^demo-08$' -count=1 -v`。
 - [图测试](../../internal/trace/graph_test.go) 检查层级无环，允许调用与导入成环。`assertRejected` 统一核对单步失败时状态不变、完整回放失败时返回空状态及首个出错位置。详见[02.3 分步记录](../../改动/02.3-逐条验证事件回放与异常处理.md)。
 
-## 下一步 · 02.4
+## 02.4 已完成 · 全部切分点的回放一致性
 
-- 现有 `TestReplaySeventhEvent` 只比较了从第 6 条到第 7 条的单步更新与从头回放。下一步复用 `decodedDemo`，对每个切分点比较分段与完整回放，包含空前缀和空后缀。
-- 运行 `go test ./internal/trace -count=1` 后按实际结果更新 02.4。事务幂等、数据库迁移和 HTTP 路由留给 PR 03–04。MCP 与前端各自按后续阶段推进。
+- [切分点测试](../../internal/trace/replay_split_test.go) 将原来的第 6 条到第 7 条对照扩展到演示数据的 11 个切分点和扩展数据的 15 个切分点。每次 `Apply` 后与独立的 `Replay` 结果比较，结束后回查历史快照。扩展数据还覆盖了重复连线、同名检查和失败终态。
+- 运行 `go test ./internal/trace -run '^TestReplay(All|Extended)Splits$' -count=1 -v` 可分别查看 26 个切分点，运行 `go test ./internal/trace -count=1` 可检查整个包。详见[02.4 总览与故障实验](../../改动/02.4-验证分段回放与从头回放一致.md)。
+- 02.3 和 02.4 对应 [PR #2](https://github.com/Qianlin1455/Go-Server/pull/2)。路线中的 PR 02 纯 Go 领域模型已完成。数据库迁移、事务幂等和 HTTP 路由仍留给 PR 03–04。
