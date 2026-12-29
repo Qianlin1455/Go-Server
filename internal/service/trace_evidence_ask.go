@@ -12,6 +12,12 @@ import (
 )
 
 func (s *TraceEvidenceService) Ask(ctx context.Context, scope repository.TraceScope, node trace.NodeID, question string) (AnswerResponse, error) {
+	return s.AskStream(ctx, scope, node, question, nil)
+}
+
+// AskStream emits only provisional answer text. The final answer is trusted
+// only after the normal parser and evidence validation both succeed.
+func (s *TraceEvidenceService) AskStream(ctx context.Context, scope repository.TraceScope, node trace.NodeID, question string, emit func(string) error) (AnswerResponse, error) {
 	if len(question) > askQuestionLimit || !utf8.ValidString(question) ||
 		strings.TrimSpace(question) == "" || strings.ContainsRune(question, 0) {
 		return AnswerResponse{}, ErrInvalidSourceInput
@@ -25,7 +31,7 @@ func (s *TraceEvidenceService) Ask(ctx context.Context, scope repository.TraceSc
 	}
 	// Agent labels and summaries are untrusted and unnecessary for a source
 	// answer. Only pass the user's question and the selected snapshot spans.
-	return s.ask.answerEvidence(ctx, question, evidence)
+	return s.ask.answerEvidence(ctx, question, evidence, emit)
 }
 
 // BuildNodeEvidence never does a project-wide fallback, even for an empty

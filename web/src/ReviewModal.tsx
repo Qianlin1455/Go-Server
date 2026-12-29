@@ -4,6 +4,7 @@ import { ApiError, errorText } from './api'
 import type { Context } from './Inspector'
 import type { Graph } from './protocol'
 import { Modal } from './Modal'
+import { Loading } from './RoseLoader'
 import {
   options,
   existing,
@@ -150,7 +151,11 @@ export function ReviewModal({ context, graph, close }: Props) {
           {message}
         </p>
       )}
-      {busy && <p role="status">正在核对任务…</p>}
+      {busy && (
+        <p>
+          <Loading>正在核对任务…</Loading>
+        </p>
+      )}
       {review && (
         <>
           {review.task.status !== 'done' && !finish && (

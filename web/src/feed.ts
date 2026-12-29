@@ -38,6 +38,31 @@ export async function readStream(
   const reader = body.getReader()
   const decoder = new TextDecoder()
   const events: TraceEvent[] = []
+  let lastCommit = performance.now()
+  let frame: number | undefined
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  let failure: unknown
+  function cancelFlush() {
+    if (frame !== undefined) cancelAnimationFrame(frame)
+    clearTimeout(timeout)
+    frame = undefined
+  }
+  function flush() {
+    cancelFlush()
+    if (!signal.aborted && events.length) {
+      lastCommit = performance.now()
+      accept(events.splice(0))
+    }
+  }
+  function scheduledFlush() {
+    try {
+      flush()
+    } catch (error) {
+      failure = error
+      // Wake a pending read so the consumer can recover from the committed prefix.
+      void reader.cancel().catch(() => {})
+    }
+  }
   const parser = createParser({
     onEvent(message) {
       if (message.event !== 'trace') return
@@ -51,12 +76,25 @@ export async function readStream(
     while (true) {
       const { value, done } = await reader.read()
       signal.throwIfAborted()
-      if (done) return
+      if (failure) throw failure
+      if (done) {
+        flush()
+        return
+      }
       heartbeat()
       parser.feed(decoder.decode(value, { stream: true }))
-      if (events.length) accept(events.splice(0))
+      if (!events.length) continue
+      // After a quiet spell, publish the next complete batch without waiting
+      // for another paint. Coalesce bursts and bound the wait in a hidden tab.
+      const idle = frame === undefined && performance.now() - lastCommit >= 32
+      if (idle || events.length >= 200 || typeof requestAnimationFrame === 'undefined') flush()
+      else if (frame === undefined) {
+        frame = requestAnimationFrame(scheduledFlush)
+        timeout = setTimeout(scheduledFlush, 80)
+      }
     }
   } finally {
+    cancelFlush()
     await reader.cancel().catch(() => {})
   }
 }
@@ -89,8 +127,18 @@ export async function watchSession(api: Api, path: string, outer: AbortSignal, p
   let events: TraceEvent[] = []
   let pending: TraceEvent[] = []
   let historyReady = false
+  let published: Snapshot | undefined
   const emit = () => {
-    if (graph && !signal.aborted) publish({ graph, events, connection, historyError })
+    if (!graph || signal.aborted) return
+    if (
+      published?.graph === graph &&
+      published.events === events &&
+      published.connection === connection &&
+      published.historyError === historyError
+    )
+      return
+    published = { graph, events, connection, historyError }
+    publish(published)
   }
   function revoke() {
     if (!signal.aborted) publish(null, '执行不存在或无访问权限，请选择其他执行。')

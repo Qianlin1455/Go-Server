@@ -80,6 +80,10 @@ type completionResponse struct {
 }
 
 func (c *Client) Complete(ctx context.Context, input Request) (Response, error) {
+	return c.complete(ctx, input, nil)
+}
+
+func (c *Client) complete(ctx context.Context, input Request, onContent func(string) error) (Response, error) {
 	if err := ctx.Err(); err != nil {
 		return Response{}, err
 	}
@@ -92,7 +96,7 @@ func (c *Client) Complete(ctx context.Context, input Request) (Response, error) 
 		return Response{}, ErrModelRequestTooLarge
 	}
 	body, err := json.Marshal(completionRequest{
-		Model: c.config.model,
+		Model: c.config.model, Stream: onContent != nil,
 		Messages: []message{
 			{Role: "system", Content: input.SystemPrompt},
 			{Role: "user", Content: input.UserPrompt},
@@ -115,7 +119,14 @@ func (c *Client) Complete(ctx context.Context, input Request) (Response, error) 
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.config.apiKey)
 
-	resp, err := c.http.Do(req)
+	client := c.http
+	if onContent != nil {
+		req.Header.Set("Accept", "text/event-stream, application/json")
+		// Reuse connections and the redirect policy without changing the
+		// eight-second timeout of concurrently running non-streaming asks.
+		client = &http.Client{Timeout: streamTimeout, Transport: c.http.Transport, CheckRedirect: c.http.CheckRedirect}
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return Response{}, classifyHTTPError(ctx, err)
 	}
@@ -125,6 +136,18 @@ func (c *Client) Complete(ctx context.Context, input Request) (Response, error) 
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return Response{}, &HTTPStatusError{StatusCode: resp.StatusCode}
+	}
+	if onContent != nil {
+		contentType, _, _ := strings.Cut(resp.Header.Get("Content-Type"), ";")
+		switch strings.ToLower(strings.TrimSpace(contentType)) {
+		case "text/event-stream":
+			return readCompletionStream(ctx, resp.Body, onContent)
+		case "application/json":
+			// Some providers ignore stream:true. Consume this same response
+			// once, without retrying the potentially billable request.
+		default:
+			return Response{}, ErrModelInvalidResponse
+		}
 	}
 
 	payload, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))

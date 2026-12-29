@@ -359,9 +359,12 @@ func main() {
 			traceSvc := service.NewTraceService(db)
 			traces := handler.NewTraceHandler(traceSvc)
 			traces.RegisterRoutes(private)
-			handler.NewTraceEvidenceHandler(service.NewTraceEvidenceService(traceSvc, askSvc)).RegisterRoutes(private)
+			evidence := handler.NewTraceEvidenceHandler(service.NewTraceEvidenceService(traceSvc, askSvc))
+			evidence.RegisterRoutes(private)
+			streams := r.Group("/api/v1", midware.JWTAuth(jwtManager))
+			evidence.RegisterStream(streams)
 			if enabled("TRACE_STREAM_ENABLED", true) {
-				traces.RegisterStream(r.Group("/api/v1", midware.JWTAuth(jwtManager)))
+				traces.RegisterStream(streams)
 			}
 		}
 	}

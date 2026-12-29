@@ -46,12 +46,12 @@ func (s *AskService) Ask(ctx context.Context, input AskInput) (AnswerResponse, e
 	} else if err != nil {
 		return AnswerResponse{}, err
 	}
-	return s.answerEvidence(ctx, input.Question, evidence)
+	return s.answerEvidence(ctx, input.Question, evidence, nil)
 }
 
 // answerEvidence accepts only server-selected, authorized matches. Both ask
 // routes ground the model's references against this request's fresh ID map.
-func (s *AskService) answerEvidence(ctx context.Context, question string, evidence AskEvidenceResult) (AnswerResponse, error) {
+func (s *AskService) answerEvidence(ctx context.Context, question string, evidence AskEvidenceResult, emit func(string) error) (AnswerResponse, error) {
 	result := AnswerResponse{ImportJobID: evidence.ImportJobID, RevisionSHA: evidence.RevisionSHA}
 	prompt, err := BuildAskPrompt(question, evidence)
 	if errors.Is(err, ErrInsufficientEvidence) {
@@ -68,7 +68,13 @@ func (s *AskService) answerEvidence(ctx context.Context, question string, eviden
 	if s.complete == nil {
 		return AnswerResponse{}, llmclient.ErrDisabled
 	}
-	modelResponse, err := s.complete.Complete(ctx, prompt)
+	var modelResponse llmclient.Response
+	if stream, ok := s.complete.(llmclient.StreamingCompleter); ok && emit != nil {
+		draft := answerDraft{emit: emit}
+		modelResponse, err = stream.CompleteStream(ctx, prompt, draft.push)
+	} else {
+		modelResponse, err = s.complete.Complete(ctx, prompt)
+	}
 	if parentErr := ctx.Err(); parentErr != nil {
 		return AnswerResponse{}, parentErr
 	}

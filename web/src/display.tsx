@@ -9,11 +9,11 @@ import {
   FolderGit2,
   GitBranch,
   Hexagon,
-  LoaderCircle,
   Network,
   Route,
   Waypoints,
 } from 'lucide-react'
+import { RunningRose } from './RoseLoader'
 import type { Progress, Status, TraceEvent, TraceNode } from './protocol'
 
 export const kinds = {
@@ -24,7 +24,7 @@ export const kinds = {
   file: { name: '文件', icon: FileCode2 },
 }
 const states = {
-  running: { name: '执行中', icon: LoaderCircle },
+  running: { name: '执行中', icon: RunningRose },
   done: { name: '已完成', icon: CircleCheck },
   blocked: { name: '受阻', icon: CirclePause },
   completed: { name: '已结束', icon: CircleCheck },
@@ -57,6 +57,14 @@ export function lines(location: { line_start?: number; line_end?: number }) {
 }
 export function nodeState(node: TraceNode, status: Status): Progress | Status | undefined {
   return node.kind === 'root' ? status : node.status
+}
+// Events register parents before children. Only traverse the current replay frame.
+export function filesInBranch(nodes: TraceNode[], id: string) {
+  const branch = new Set([id])
+  return nodes.filter((n) => {
+    if (n.parent_id && branch.has(n.parent_id)) branch.add(n.id)
+    return n.kind === 'file' && branch.has(n.id)
+  })
 }
 export function eventInfo(event: TraceEvent) {
   switch (event.type) {

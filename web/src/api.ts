@@ -32,7 +32,7 @@ export const sessionsPath = (project: string) => '/projects/' + project + '/trac
 export class Api {
   constructor(
     private readonly token = '',
-    private readonly expire = () => {},
+    readonly expire = () => {},
   ) {}
 
   async request(

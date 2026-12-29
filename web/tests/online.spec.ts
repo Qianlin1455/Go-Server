@@ -110,3 +110,70 @@ test('paused timeline stays at six until explicitly following again', async ({ p
   await page.getByText('回到最新 +4').click()
   await expect(page.locator('.react-flow__edge')).toHaveCount(1)
 })
+
+test('new users can register, sign in and open their first project', async ({ page }) => {
+  const credentials = { email: 'new@example.test', password: 'test-only-123' }
+  const calls: string[] = []
+  await page.route('**/api/v1/**', async (route) => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname
+    const ok = (data: unknown) => route.fulfill({ json: { code: 'SUCCESS', data } })
+    if (req.method() === 'POST') calls.push(path)
+    if (path.endsWith('/auth/register')) {
+      expect(req.postDataJSON()).toEqual({ ...credentials, username: '新用户' })
+      return ok({ id: 17 })
+    }
+    if (path.endsWith('/auth/login')) {
+      expect(req.postDataJSON()).toEqual(credentials)
+      return ok({ access_token: 'temporary' })
+    }
+    expect(req.headers().authorization).toBe('Bearer temporary')
+    if (path.endsWith('/projects')) {
+      if (req.method() === 'GET') return ok([])
+      expect(req.postDataJSON()).toEqual({ name: '第一个项目' })
+      return ok({ id: 71, name: '第一个项目' })
+    }
+    if (path.endsWith('/projects/71/trace-sessions')) return ok({ sessions: [] })
+    return route.abort()
+  })
+  await page.goto('./#/projects/1/' + demoId)
+  await page.getByRole('button', { name: '注册账号' }).click()
+  await page.getByLabel('用户名').fill('新用户')
+  await page.getByLabel('邮箱').fill(credentials.email)
+  await page.getByLabel('密码').fill('abc')
+  await page.getByRole('button', { name: '注册并登录' }).click()
+  await expect(page.getByRole('alert')).toContainText('8–72 字节')
+  expect(calls).toHaveLength(0)
+  await page.getByLabel('密码').fill(credentials.password)
+  await page.getByRole('button', { name: '注册并登录' }).click()
+  await page.getByLabel('项目名称').fill('  第一个项目  ')
+  await page.getByRole('button', { name: '创建项目' }).click()
+  await expect(page).toHaveURL(/#\/projects\/71$/)
+  await expect(page.getByText('尚无执行记录，等待 Agent 开始任务。')).toBeVisible()
+  await page.getByRole('button', { name: '查看 Agent 接入步骤' }).click()
+  await expect(page.getByRole('dialog')).toContainText('项目 #71')
+  expect(calls).toEqual(['/api/v1/auth/register', '/api/v1/auth/login', '/api/v1/projects'])
+  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0])
+})
+
+test('a signed-in user with no projects gets a clear denial for a private deep link', async ({
+  page,
+}) => {
+  const paths: string[] = []
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    paths.push(path)
+    const ok = (data: unknown) => route.fulfill({ json: { code: 'SUCCESS', data } })
+    if (path.endsWith('/login')) return ok({ access_token: 'second-user' })
+    if (path.endsWith('/projects')) return ok([])
+    return route.abort()
+  })
+  await page.goto('./#/projects/9/' + demoId)
+  await page.getByLabel('邮箱').fill('b@example.test')
+  await page.getByLabel('密码').fill('test-not-real')
+  await page.getByRole('button', { name: '登录' }).click()
+  await expect(page.getByRole('alert')).toContainText('无访问权限')
+  await expect(page.getByText('创建第一个项目')).toBeVisible()
+  await expect(page.locator('.trace-card')).toHaveCount(0)
+  expect(paths).toEqual(['/api/v1/auth/login', '/api/v1/projects'])
+})

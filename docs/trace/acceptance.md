@@ -1,5 +1,7 @@
 # Go-Server v2.0 验收记录
 
+下文保留 P5 的验收数据。[15.4 工作台回归](../../改动/15.4-工作台实机联调与回归.md)通过 300 个 Go 顶层测试、28 个前端单测、19 个浏览器用例及两次真实模型验证。加入蓝色 Rose 后，[15.6 复测](../../改动/15.6-让执行中节点共用动画.md)通过 33 个前端单测、21 个浏览器用例和第三次真实模型验证。
+
 2026-12-29，Windows 11 amd64，Intel Core i9-14900HX，24 核 32 线程，系统可见内存 15.73 GiB。Go 1.27.1、MySQL 8.0.45、Redis 7.4.12、Kafka 4.4.0、Node.js 24.16.0、npm 11.13.0、Chromium 156.0.8078.4。基于 [P3–P4 提交 a2de4b4](https://github.com/Qianlin1455/Go-Server/commit/a2de4b42f3966d471f7e157cd9892b162ab10561)，最终受测代码 [1f0f756](https://github.com/Qianlin1455/Go-Server/commit/1f0f756326674d6daa645c52707845fc08c4d5c9)。后续说明文件和截图不改变运行代码。
 
 ## 回归结果

@@ -16,17 +16,42 @@ export function sequence(text: string) {
   return BigInt(text)
 }
 
-// Copy once per batch. Array order matches Go's OrderedNodes and first appearance of each edge.
+// Immutable array identities let status/check updates reuse the unchanged
+// parts of the graph. Weak keys do not pin old timeline snapshots or sessions.
+const nodeIndexes = new WeakMap<TraceNode[], Map<string, number>>()
+function indexNodes(nodes: TraceNode[]) {
+  let index = nodeIndexes.get(nodes)
+  if (!index) {
+    index = new Map(nodes.map((n, i) => [n.id, i]))
+    nodeIndexes.set(nodes, index)
+  }
+  return index
+}
+
+// Copy only the arrays actually changed, at most once per batch. Array order
+// matches Go's OrderedNodes and first appearance of each edge.
 export function project(events: readonly TraceEvent[], initial = emptyGraph): Graph {
   if (!events.length) return initial
-  const nodes = new Map(initial.nodes.map((node) => [node.id, node]))
-  const links = new Set(initial.edges.map(linkKey))
-  const graph: Graph = { ...initial, edges: [...initial.edges], checks: [...initial.checks] }
+  const graph: Graph = { ...initial }
+  const original = indexNodes(initial.nodes)
+  let nodes = original
+  let links: Set<string> | undefined
+
+  function addNode(node: TraceNode) {
+    if (nodes === original) nodes = new Map(original)
+    if (graph.nodes === initial.nodes) graph.nodes = initial.nodes.slice()
+    nodes.set(node.id, graph.nodes.length)
+    graph.nodes.push(node)
+  }
+  function addEdge(edge: TraceEdge) {
+    if (graph.edges === initial.edges) graph.edges = initial.edges.slice()
+    graph.edges.push(edge)
+  }
 
   function lookup(id: string): TraceNode {
-    const node = nodes.get(id)
-    if (!node) throw new Error('事件引用了不存在的节点')
-    return node
+    const index = nodes.get(id)
+    if (index === undefined) throw new Error('事件引用了不存在的节点')
+    return graph.nodes[index]
   }
 
   let cursor = sequence(initial.as_of_seq)
@@ -48,7 +73,7 @@ export function project(events: readonly TraceEvent[], initial = emptyGraph): Gr
         graph.agent = agent
         if (task_id) graph.task_id = task_id
         if (import_job_id) graph.import_job_id = import_job_id
-        nodes.set('root', { id: 'root', kind: 'root', label: title, created_seq: seq })
+        addNode({ id: 'root', kind: 'root', label: title, created_seq: seq })
         break
       }
       case 'node.added': {
@@ -57,8 +82,8 @@ export function project(events: readonly TraceEvent[], initial = emptyGraph): Gr
         lookup(node.parent_id)
         const added: TraceNode = { ...node, created_seq: seq }
         if (node.kind === 'feature') added.status = 'running'
-        nodes.set(node.id, added)
-        graph.edges.push({ from: node.parent_id, to: node.id, kind: 'contains', source_seq: seq })
+        addNode(added)
+        addEdge({ from: node.parent_id, to: node.id, kind: 'contains', source_seq: seq })
         break
       }
       case 'edge.added': {
@@ -68,14 +93,16 @@ export function project(events: readonly TraceEvent[], initial = emptyGraph): Gr
         if (edge.location_id && lookup(edge.location_id).kind !== 'file')
           throw new Error('调用位置必须是文件')
         const key = linkKey(edge)
+        links ??= new Set(initial.edges.filter((e) => e.kind !== 'contains').map(linkKey))
         if (!links.has(key)) {
-          graph.edges.push({ ...edge, source_seq: seq })
+          addEdge({ ...edge, source_seq: seq })
           links.add(key)
         }
         break
       }
       case 'check.reported':
         lookup(event.payload.node_id)
+        if (graph.checks === initial.checks) graph.checks = initial.checks.slice()
         graph.checks.push({ ...event.payload, source_seq: seq })
         break
       case 'node.status_changed': {
@@ -86,7 +113,8 @@ export function project(events: readonly TraceEvent[], initial = emptyGraph): Gr
             ? status === 'blocked' || status === 'done'
             : node.status === 'blocked' && status === 'running'
         if (node.kind !== 'feature' || !valid) throw new Error('功能状态不能这样变更')
-        nodes.set(id, { ...node, status })
+        if (graph.nodes === initial.nodes) graph.nodes = initial.nodes.slice()
+        graph.nodes[nodes.get(id)!] = { ...node, status }
         break
       }
       case 'session.finished':
@@ -99,7 +127,8 @@ export function project(events: readonly TraceEvent[], initial = emptyGraph): Gr
     cursor = next
     graph.as_of_seq = seq
   }
-  graph.nodes = [...nodes.values()]
+  if (graph.as_of_seq === initial.as_of_seq) return initial
+  nodeIndexes.set(graph.nodes, nodes)
   return graph
 }
 
@@ -110,6 +139,8 @@ export function visibleGraph(graph: Graph, view: View, collapsed: ReadonlySet<st
     const connected = new Set(edges.flatMap((edge) => [edge.from, edge.to]))
     return { nodes: graph.nodes.filter((node) => connected.has(node.id)), edges }
   }
+  if (!collapsed.size)
+    return { nodes: graph.nodes, edges: graph.edges.filter((edge) => edge.kind === 'contains') }
   const hidden = new Set<string>()
   // Parents necessarily precede children. A single pass hides arbitrary depth.
   const nodes = graph.nodes.filter((node) => {

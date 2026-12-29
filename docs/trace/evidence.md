@@ -110,14 +110,40 @@
 | 502 `MODEL_INVALID_RESPONSE` / `MODEL_UPSTREAM_ERROR` | 模型响应结构不合规或服务错误 |
 | 504 `MODEL_TIMEOUT` / `DEADLINE_EXCEEDED` | 模型或请求超时 |
 
+## 逐段查看节点回答
+
+`POST S/nodes/:nid/ask/stream` 复用上面的 Bearer JWT、JSON 请求体、快照范围和引用校验。旧的 `POST S/nodes/:nid/ask` 继续一次性返回 JSON。两者都由 `TRACE_ENABLED` 控制。`TRACE_STREAM_ENABLED` 单独控制执行事件订阅，关闭它仍能主动发起流式问答。
+
+客户端用 `fetch` 发送 POST，建议带 `Accept: text/event-stream`。先检查 HTTP 状态和响应类型，首帧前的错误沿用上表的 HTTP 状态与 JSON 错误。流开始后按空行分隔事件，忽略以 `:` 开头的心跳注释。以下两帧来自同一个回答。
+
+```text
+event: delta
+data: {"text":"检索证据"}
+
+event: delta
+data: {"text":"不足时会提前返回。"}
+
+```
+
+| 事件 | 如何处理 |
+|---|---|
+| `delta` | 将 `text` 按顺序追加为临时纯文本。此时尚未校验引用 |
+| `done` | `data:` 后面的 JSON 与一次性问答的完整响应相同。用它替换草稿，再展示确认过的引用。无可用证据时直接发送 `INSUFFICIENT_EVIDENCE`，不调用模型 |
+| `error` | 读取 `code` 和 `message`，清空草稿。即使 HTTP 为 200，出现 `MODEL_INVALID_EVIDENCE` 也不能把临时回答当作成功结果 |
+
+没有收到 `done` 就断开也要丢弃草稿。客户端取消请求会终止上游调用。不要通过自动重连重复提交问题。模型忽略 `stream: true` 并返回 `application/json` 时，服务端只处理这一次响应，校验通过后直接发送 `done`。
+
+请求最长 90 秒，JWT 更早到期时提前终止。模型调用最长 75 秒，每 10 秒发送一次心跳，单次向客户端写入最多等待 5 秒。代理转发时应禁用该路径的响应缓冲。模型流总量上限为 4 MiB，单个事件最多 512 KiB，拼接后的协议 JSON 最多 64 KiB，答案正文最多 8 KiB。实现与异常场景见[节点问答流式输出](../../改动/15.2-节点问答流式输出.md)。
+
 ## 复测
 
 在已迁移至 18 的独立 `go_server_test` 上运行以下命令。使用合成源码和假模型，测试事务自动回滚。
 
 ```powershell
 $env:AI_LIVE_TEST = '0'
+$env:TRACE_STREAM_IDLE_TEST = '1'
 go test ./internal/trace -count=1
-go test ./internal/repository ./internal/service ./internal/handler -run '^Test(TraceEvidence|AskService|AskHandler|AskHTTPEndToEnd)' -count=1 -v
+go test ./internal/repository ./internal/llmclient ./internal/service ./internal/handler -run '^Test(Complete|CompletionStream|AnswerDraft|AskService|TraceEvidence|TraceAskStream|AskHandler|AskHTTPEndToEnd)' -count=1 -v
 ```
 
 [HTTP 验收](../../internal/handler/trace_evidence_test.go) 将演示事件写入隔离库，再导入同路径的新版本。调用边仍定位旧 Handler 第 86 行，Service 仍定位第 40–63 行，旧版本问答只收到选定文件的片段。测试仅模拟该版本的位置，不包含真实仓库源码。

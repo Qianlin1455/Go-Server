@@ -86,9 +86,9 @@ try {
       const receipt = await write(base + '/events', 'POST', event)
       await page.waitForFunction(
         ({ seq, name }) => {
-          const last = document.querySelector('.inspector .check:last-child b')
+          const latest = document.querySelector('.inspector .check b')
           if (
-            last?.textContent !== name ||
+            latest?.textContent !== name ||
             document.querySelector('.timeline code')?.textContent !== seq + ' / ' + seq
           )
             return false

@@ -56,14 +56,27 @@ func (h *TraceEvidenceHandler) Source(c *gin.Context) {
 }
 
 func (h *TraceEvidenceHandler) Ask(c *gin.Context) {
-	scope, node, ok := traceNodeRequest(c)
+	scope, node, question, ok := traceAskRequest(c)
 	if !ok {
 		return
+	}
+	result, err := h.svc.Ask(c.Request.Context(), scope, node, question)
+	if err != nil {
+		writeTraceEvidenceError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, traceAnswerEnvelope(c, result))
+}
+
+func traceAskRequest(c *gin.Context) (repository.TraceScope, trace.NodeID, string, bool) {
+	scope, node, ok := traceNodeRequest(c)
+	if !ok {
+		return scope, node, "", false
 	}
 	ctx := c.Request.Context()
 	if c.ContentType() != "application/json" {
 		traceFailure(c, 400, "INVALID_ARGUMENT", "需要 application/json")
-		return
+		return scope, node, "", false
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, askRequestByteLimit))
 	if err != nil {
@@ -76,20 +89,19 @@ func (h *TraceEvidenceHandler) Ask(c *gin.Context) {
 		default:
 			traceFailure(c, 400, "INVALID_ARGUMENT", "无法读取问题")
 		}
-		return
+		return scope, node, "", false
 	}
 	var request struct {
 		Question string `json:"question"`
 	}
 	if err := json.Unmarshal(body, &request, json.RejectUnknownMembers(true)); err != nil {
 		traceFailure(c, 400, "INVALID_ARGUMENT", "只接受 question 字段")
-		return
+		return scope, node, "", false
 	}
-	result, err := h.svc.Ask(ctx, scope, node, request.Question)
-	if err != nil {
-		writeTraceEvidenceError(c, err)
-		return
-	}
+	return scope, node, request.Question, true
+}
+
+func traceAnswerEnvelope(c *gin.Context, result service.AnswerResponse) gin.H {
 	code := "SUCCESS"
 	if result.InsufficientEvidence {
 		code = "INSUFFICIENT_EVIDENCE"
@@ -102,7 +114,7 @@ func (h *TraceEvidenceHandler) Ask(c *gin.Context) {
 		ImportJobID uint64 `json:"import_job_id,string,omitempty"`
 		RevisionSHA string `json:"revision_sha,omitempty"`
 	}{result.Answer, result.ImportJobID, result.RevisionSHA}
-	c.JSON(http.StatusOK, gin.H{"code": code, "data": data})
+	return gin.H{"code": code, "data": data}
 }
 
 func writeTraceEvidenceError(c *gin.Context, err error) {

@@ -9,6 +9,7 @@ import { watchSession, type Snapshot } from './feed'
 import { demoEvents, demoId, type Session } from './protocol'
 import { project } from './projection'
 import { Workbench } from './Workbench'
+import { Loading } from './RoseLoader'
 
 const offline: Snapshot = { graph: project(demoEvents), events: demoEvents, connection: '离线示例' }
 const example: Session = {
@@ -34,48 +35,154 @@ function currentRoute() {
 }
 function Login({ enter, expired }: { enter: (api: Api) => void; expired: boolean }) {
   const [error, setError] = useState(expired ? '登录已过期，请重新登录。' : '')
+  const [register, setRegister] = useState(false)
   const [busy, setBusy] = useState(false)
   const [abort] = useState(() => new AbortController())
   useEffect(() => () => abort.abort(), [abort])
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (busy) return
-    const credentials = Object.fromEntries(new FormData(e.currentTarget))
+    const fields = new FormData(e.currentTarget)
+    const credentials = {
+      email: String(fields.get('email')).trim(),
+      password: String(fields.get('password')),
+    }
+    let created = false
+    const api = new Api()
+    setError('')
     setBusy(true)
     try {
-      const { data } = await new Api().json<{ access_token: string }>(
-        '/auth/login',
-        abort.signal,
-        credentials,
-      )
+      if (register) {
+        const username = String(fields.get('username')).trim()
+        const size = new TextEncoder().encode(credentials.password).length
+        if ([...username].length < 3 || [...username].length > 50 || size < 8 || size > 72) {
+          setError('用户名需 3–50 个字符，密码需 8–72 字节。')
+          return
+        }
+        await api.json('/auth/register', abort.signal, { ...credentials, username })
+        created = true
+        setRegister(false)
+      }
+      const { data } = await api.json<{ access_token: string }>('/auth/login', abort.signal, credentials)
       if (!data.access_token) throw new Error()
+      if (created) location.replace(route())
       enter(new Api(data.access_token, () => window.dispatchEvent(new Event('go-expired'))))
     } catch (err) {
+      if (!abort.signal.aborted)
+        setError(created ? '账号已创建，请用刚注册的邮箱登录。' : errorText(err))
+    } finally {
       setBusy(false)
-      setError(errorText(err))
     }
   }
   return (
     <div className="login">
       <form className="dialog" onSubmit={submit}>
         <div className="row">
-          <img width="34" src="/app/trace.svg" alt="" />
-          <h2>登录 Go-Server</h2>
+          <img width="30" src="/app/trace.svg" alt="" />
+          <h2>{register ? '注册 Go-Server' : '登录 Go-Server'}</h2>
         </div>
-        <p>使用已有账号查看项目。刷新页面后需要重新登录。</p>
+        <p>
+          {register
+            ? '创建本服务的账号，然后建立自己的项目。'
+            : '用 Go-Server 账号查看你的任务地图。刷新后需重新登录。'}
+        </p>
+        {register && (
+          <label>
+            用户名
+            <input
+              type="text"
+              name="username"
+              placeholder="3–50 个字符"
+              autoComplete="nickname"
+              required
+            />
+          </label>
+        )}
         <label>
           邮箱
           <input type="email" name="email" autoComplete="username" required />
         </label>
         <label>
           密码
-          <input type="password" name="password" autoComplete="current-password" required />
+          <input
+            type="password"
+            name="password"
+            autoComplete={register ? 'new-password' : 'current-password'}
+            placeholder={register ? '8–72 字节' : undefined}
+            required
+          />
         </label>
         {error && <p role="alert">{error}</p>}
         <button className="primary" disabled={busy}>
-          {busy ? '正在登录…' : '登录'}
+          {busy ? <Loading>正在处理…</Loading> : register ? '注册并登录' : '登录'}
         </button>
-        <a href="#/">查看离线示例</a>
+        <div className="account-actions row">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setRegister(!register)
+              setError('')
+            }}
+          >
+            {register ? '已有账号，返回登录' : '注册账号'}
+          </button>
+          <a href="#/">查看离线示例</a>
+        </div>
+      </form>
+    </div>
+  )
+}
+
+function NewProject({
+  api,
+  open,
+  logout,
+  unavailable,
+}: {
+  api: Api
+  open: (project: Project) => void
+  logout: () => void
+  unavailable: boolean
+}) {
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [abort] = useState(() => new AbortController())
+  useEffect(() => () => abort.abort(), [abort])
+  async function create(e: FormEvent) {
+    e.preventDefault()
+    if (!name.trim() || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const result = await api.json<Project>('/projects', abort.signal, { name: name.trim() })
+      open(result.data)
+    } catch (err) {
+      if (!abort.signal.aborted) setError(errorText(err))
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="login">
+      <form className="dialog" onSubmit={create}>
+        <div className="row">
+          <FolderGit2 size={23} />
+          <h2>创建第一个项目</h2>
+        </div>
+        {unavailable && <p role="alert">链接中的项目不存在或无访问权限。</p>}
+        <p>项目用来保存 Agent 上报的执行记录。创建后可查看连接指引。</p>
+        <label>
+          项目名称
+          <input value={name} required maxLength={128} onChange={(e) => setName(e.target.value)} />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <button className="primary" disabled={busy || !name.trim()}>
+          {busy ? <Loading>正在创建…</Loading> : '创建项目'}
+        </button>
+        <button type="button" onClick={logout} className="back">
+          退出
+        </button>
       </form>
     </div>
   )
@@ -306,7 +413,7 @@ function Online({
   if (!projects)
     return (
       <div className="empty-panel">
-        <b>{error || '正在加载项目…'}</b>
+        {error ? <b>{error}</b> : <Loading>正在加载项目…</Loading>}
         {error && (
           <button
             onClick={() => {
@@ -319,6 +426,18 @@ function Online({
         )}
         <button onClick={logout}>退出</button>
       </div>
+    )
+  if (!projects.length)
+    return (
+      <NewProject
+        api={api}
+        logout={logout}
+        unavailable={!!project}
+        open={(entry) => {
+          setProjects([entry])
+          location.replace(route(entry.id))
+        }}
+      />
     )
   return <ProjectView key={project + '/' + sid} {...{ api, projects, project, sid, logout }} />
 }
