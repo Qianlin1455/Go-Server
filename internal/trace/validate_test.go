@@ -134,15 +134,23 @@ func TestFileFields(t *testing.T) {
 }
 
 func TestRejectInvalidFilePaths(t *testing.T) {
+	history := decodedDemo(t)[:4]
 	for _, path := range []string{
 		"", " ", ".", "..", "../outside", "dir/../outside", `dir\..\outside`,
+		`dir/..\outside`, `dir\../outside`,
 		"/etc/config", `\rooted`, `C:\source.go`, "D:relative", `\\server\share`, "x\x00y", "a\nb", "a\u007fb",
 	} {
-		encoded, err := json.Marshal(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		fields := fmt.Sprintf(`{"id":"f","kind":"file","label":"source","parent_id":"p","path":%s,"action":"create"}`, encoded)
-		requireInvalid(t, report(EventNodeAdded, fields), "path")
+		t.Run(fmt.Sprintf("%q", path), func(t *testing.T) {
+			action := FileActionCreate
+			bad := testEvent("bad-path", NodeAdded{
+				ID: "f", Kind: NodeKindFile, ParentID: "ask-api", Label: "source", Path: &path, Action: &action,
+			})
+			encoded, err := json.Marshal(bad)
+			if err != nil {
+				t.Fatal(err)
+			}
+			requireInvalid(t, encoded, "path")
+			assertRejected(t, history, bad, ErrInvalidEvent)
+		})
 	}
 }
