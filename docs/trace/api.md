@@ -1,6 +1,35 @@
 # Trace HTTP 接口
 
-先用 v1 登录，将 Bearer JWT 放在 Authorization 请求头。默认地址为 `http://127.0.0.1:8080`。`B` 代表 `/api/v1/projects/:id/trace-sessions`，`S` 为 `B/:sid`。项目编号为正整数，会话编号为小写 UUID。每次写入只接受一个 [v1 事件](./protocol-v1.md)，Content-Type 为 application/json，上限 32 KiB。
+先用 v1 登录，将 Bearer JWT 放在 Authorization 请求头。默认地址为 `http://127.0.0.1:8080`。项目编号为正整数。
+
+## 查找项目下的仓库和可用快照
+
+| GET 请求 | 可选筛选条件 | 每条记录的主要字段 |
+| --- | --- | --- |
+| `/api/v1/projects/:id/repositories` | 仅分页 | id、project_id、owner、repo、default_branch、last_sha |
+| `/api/v1/projects/:id/imports` | repository_id 为正整数，status 为 queued、running、succeeded、failed 之一 | id、project_id、repository_id、owner、repo、revision_sha、status、attempts |
+
+这两个 v1 查询使用 `page`（1–1000，默认 1）和 `page_size`（1–100，默认 20）。成功响应的 data 含 items、total、page、page_size。按编号倒序，ID 是 JSON 数字。项目为空返回空数组。项目不存在或当前账号无权读取返回 404。重复、空值或未知参数返回 400。新执行只绑定同项目中成功记录的 `id`，注意与 `repository_id` 区分。
+
+## 执行和事件
+
+`B` 代表 `/api/v1/projects/:id/trace-sessions`，`S` 为 `B/:sid`，会话编号为小写 UUID。每次写入只接受一个 [v1 事件](./protocol-v1.md)，Content-Type 为 application/json，上限 32 KiB。
+
+例如网页向新会话地址发送 `PUT S`，以下编号仅为示意。无需任务或源码时省略对应字段。此后 Agent 使用同一个会话编号追加事件。重试时保留原始 URL 和整个请求体。
+
+```json
+{
+  "v": 1,
+  "operation_id": "c85b2d06-591b-4641-8883-01dd5923a2e7",
+  "type": "session.started",
+  "payload": {
+    "title": "跟踪创建订单时的库存校验",
+    "agent": "Codex",
+    "task_id": 12,
+    "import_job_id": 24
+  }
+}
+```
 
 | 方法 | 请求 | data |
 |---|---|---|
