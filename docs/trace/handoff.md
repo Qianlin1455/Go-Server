@@ -6,6 +6,7 @@ P1–P5 的实现集中在 [PR #3](https://github.com/Qianlin1455/Go-Server/pull
 - P3 可先看[浏览器演示与延迟](./workbench.md)，按序号跟到[服务端事件流](../../internal/handler/trace_stream.go)。
 - P4 先核对[固定快照和引用规则](./evidence.md)，再看[任务复盘](../../改动/12.4-读取最新版本后确认完成任务.md)。
 - P5 对照[性能记录](./performance.md)、[运行手册](./operations.md)、[备份](./migration.md)、[应用回滚](./rollback.md)和[发布说明](./release-v2.0.0.md)。
+- 工作区以 `/app/` 为入口，演示使用 `/app/#/demo`。近期改动可从[自定义执行](../../改动/16.4-自定义根节点与接续上报.md)、[全流程实测](../../改动/16.5-从注册到源码复盘的实测.md)和[调用图布局](../../改动/16.6-层级图分支与调用箭头避让.md)读起。
 
 **工作目录**　`E:\Go-Server`。P0 提交 `9b60611`，基于 `main` 的 `d7aebf9`。02.1–02.2 已随 [PR #1](https://github.com/Qianlin1455/Go-Server/pull/1) 合并，02.3 从 `3f7aaa6` 建立 `test/trace-replay-02-3` 分支。接手先运行 `git status -sb` 和 `git log -3 --oneline`，以现场状态为准，保留尚未提交的改动。
 

@@ -41,45 +41,77 @@ export function positionNodes(
   const cross = horizontal ? height + rowGap : width + rowGap
   const byId = new Map(nodes.map((n, i) => [n.id, i]))
   const parent = nodes.map((n) => byId.get(n.parent_id ?? '') ?? 0)
-  // For short append-only bursts keep every displayed node pinned. Allocate the
-  // nearest free lane around the parent, including half-lanes in the old layout.
-  if (
-    previous.length &&
+  const prefix =
+    previous.length > 0 &&
     nodes.length >= previous.length &&
-    nodes.length - previous.length <= 64 &&
     previous.every((p, i) => p.id === 'n' + nodes[i].created_seq)
-  ) {
+  const axis = (p: Placement) => (horizontal ? p.position.y : p.position.x + (p.width - width) / 2)
+
+  // A free card slot isn't enough. All elbows from one parent share a trunk
+  // in the gutter. Keep its full interval disjoint from the neighboring ones.
+  if (prefix && nodes.length - previous.length <= 64) {
     const next = previous.slice()
-    const lanes = new Map<number, Set<number>>()
-    const primary = (p: Placement) => (horizontal ? p.position.x : p.position.y)
-    const secondary = (p: Placement) =>
-      horizontal ? p.position.y : p.position.x + (p.width - width) / 2
-    const lane = (p: Placement) => Math.round((secondary(p) * 2) / cross)
-    for (const p of previous) {
-      const rank = primary(p)
-      if (!lanes.has(rank)) lanes.set(rank, new Set())
-      lanes.get(rank)!.add(lane(p))
+    const ranks = new Map<
+      number,
+      { occupied: Set<number>; bands: Map<number, { lo: number; hi: number }> }
+    >()
+    const depth = (p: Placement) => (horizontal ? p.position.x : p.position.y)
+    const lane = (p: Placement) => Math.round((axis(p) * 2) / cross)
+    function rankAt(rank: number) {
+      if (!ranks.has(rank)) ranks.set(rank, { occupied: new Set(), bands: new Map() })
+      return ranks.get(rank)!
     }
+    function record(p: Placement, anchor: Placement) {
+      const { occupied, bands } = rankAt(depth(p))
+      const center = lane(anchor)
+      const slot = lane(p)
+      occupied.add(slot)
+      const band = bands.get(center) ?? { lo: center, hi: center }
+      band.lo = Math.min(band.lo, slot)
+      band.hi = Math.max(band.hi, slot)
+      bands.set(center, band)
+    }
+    for (let i = 1; i < previous.length; i++) record(previous[i], previous[parent[i]])
     for (let i = previous.length; i < nodes.length; i++) {
       const anchor = next[parent[i]]
-      const rank = primary(anchor) + (horizontal ? anchor.width + rankGap : height + rankGap)
-      const occupied = lanes.get(rank) ?? new Set<number>()
-      const free = (n: number) => !occupied.has(n) && !occupied.has(n - 1) && !occupied.has(n + 1)
+      const rank = depth(anchor) + (horizontal ? anchor.width + rankGap : height + rankGap)
+      const { occupied, bands } = rankAt(rank)
       const center = lane(anchor)
+      let lo = -Infinity,
+        hi = Infinity
+      for (const [other, band] of bands) {
+        if (other < center) lo = Math.max(lo, band.hi + 1)
+        if (other > center) hi = Math.min(hi, band.lo - 1)
+      }
+      if (center < lo || center > hi) break
+      const free = (n: number) =>
+        n >= lo && n <= hi && !occupied.has(n) && !occupied.has(n - 1) && !occupied.has(n + 1)
       let slot = center
-      for (let gap = 2; !free(slot); gap += 2) slot = free(center + gap) ? center + gap : center - gap
-      occupied.add(slot)
-      lanes.set(rank, occupied)
+      for (let gap = 2; !free(slot) && (center + gap <= hi || center - gap >= lo); gap += 2)
+        slot = free(center + gap) ? center + gap : center - gap
+      if (!free(slot)) break
       const row = (slot * cross) / 2
-      next.push(horizontal ? place(nodes[i], rank, row) : place(nodes[i], row, rank))
+      const added = horizontal ? place(nodes[i], rank, row) : place(nodes[i], row, rank)
+      next.push(added)
+      record(added, anchor)
     }
-    return next
+    if (next.length === nodes.length) return next
   }
+
+  // A late child may need room between two existing families. Repack once
+  // rather than routing it across a neighbor. Keep a parent's old center when
+  // it is still inside its new span so appended branches don't shift the root.
   const span = new Uint32Array(nodes.length)
   for (let i = nodes.length - 1; i > 0; i--) span[parent[i]] += span[i] || 1
   const first = new Uint32Array(nodes.length)
   const level = new Uint32Array(nodes.length)
-  const rootCenter = (span[0] || 1) / 2
+  const range = ((span[0] || 1) - 1) * cross
+  const start = prefix
+    ? Math.max(
+        -range,
+        previous.reduce((first, p) => Math.min(first, axis(p)), 0),
+      )
+    : -range / 2
   return nodes.map((node, i) => {
     const size = span[i] || 1
     if (i > 0) {
@@ -88,23 +120,13 @@ export function positionNodes(
       first[i] = first[p]
       first[p] += size
     }
-    const row = (first[i] + size / 2 - rootCenter) * cross
+    const lo = start + first[i] * cross
+    const hi = lo + (size - 1) * cross
+    const old = prefix ? previous[i] : undefined
+    const row = old ? Math.max(lo, Math.min(hi, axis(old))) : (lo + hi) / 2
+    if (old && axis(old) === row) return old
     if (horizontal)
       return place(node, level[i] * (width + rankGap) + (i === 0 ? 0 : rootWidth - width), row)
     return place(node, row - (i === 0 ? (rootWidth - width) / 2 : 0), level[i] * (height + rankGap))
-  })
-}
-
-// A cheap, deterministic fallback when worker loading is blocked by the host.
-export function gridLayout({ nodes, direction }: LayoutRequest) {
-  const columns = Math.max(1, Math.ceil(Math.sqrt(nodes.length)))
-  return nodes.map((node, i) => {
-    const col = i % columns
-    const row = Math.floor(i / columns)
-    return place(
-      node,
-      (direction === 'horizontal' ? col : row) * (rootWidth + rankGap),
-      (direction === 'horizontal' ? row : col) * (height + rankGap),
-    )
   })
 }

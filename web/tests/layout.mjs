@@ -12,7 +12,7 @@ const browser = await chromium.launch({
 try {
   console.log('Chromium ' + browser.version())
   const page = await browser.newPage()
-  await page.goto('http://127.0.0.1:4199/app/')
+  await page.goto('http://127.0.0.1:4199/app/#/demo')
   await page.locator('.trace-card').first().waitFor()
   for (const n of [100, 1000, 5000]) {
     const raw = execFileSync('go', ['run', 'tests/go-reference.go', String(n)], {

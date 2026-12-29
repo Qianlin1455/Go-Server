@@ -41,10 +41,12 @@ export class Api {
     body?: unknown,
     method = body ? 'POST' : 'GET',
     stream = false,
+    idempotencyKey?: string,
   ) {
     const headers = new Headers({ Accept: stream ? 'text/event-stream' : 'application/json' })
     if (this.token) headers.set('Authorization', 'Bearer ' + this.token)
     if (body) headers.set('Content-Type', 'application/json')
+    if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey)
     const response = await fetch('/api/v1' + path, {
       method,
       headers,
@@ -62,8 +64,14 @@ export class Api {
     return response
   }
 
-  async json<T>(path: string, signal: AbortSignal, body?: unknown, method?: string) {
-    const response = await this.request(path, signal, body, method)
+  async json<T>(
+    path: string,
+    signal: AbortSignal,
+    body?: unknown,
+    method?: string,
+    idempotencyKey?: string,
+  ) {
+    const response = await this.request(path, signal, body, method, false, idempotencyKey)
     if (response.status === 204) return { code: 'SUCCESS', data: undefined as T }
     const result = parseJSON<Result<T>>(await response.text())
     signal.throwIfAborted()

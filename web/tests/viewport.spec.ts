@@ -51,7 +51,7 @@ for (const viewport of [
 }
 
 test('retains the user viewport across updates, zoom and canvas resize', async ({ page }) => {
-  await page.goto('./')
+  await page.goto('./#/demo')
   await expect(page.locator('.trace-card')).toHaveCount(6)
   await expect
     .poll(() =>
@@ -81,7 +81,7 @@ test('retains the user viewport across updates, zoom and canvas resize', async (
 test('scrubbing both ways keeps the same cards in place without showing future nodes', async ({
   page,
 }) => {
-  await page.goto('./')
+  await page.goto('./#/demo')
   const cards = page.locator('.react-flow__node')
   const positions = () =>
     cards.evaluateAll((nodes) =>
@@ -108,7 +108,7 @@ test('scrubbing both ways keeps the same cards in place without showing future n
 test('moving between call endpoints preserves the relation tab and updates its direction', async ({
   page,
 }) => {
-  await page.goto('./')
+  await page.goto('./#/demo')
   await page.locator('.trace-card.api').click()
   const panel = page.getByRole('region', { name: '事实详情' })
   await panel.getByRole('button', { name: /调用关系/ }).click()
@@ -123,7 +123,7 @@ test('running root and feature cards show matching blue Rose frames at event thr
   page,
 }, info) => {
   await page.setViewportSize({ width: 1007, height: 848 })
-  await page.goto('./')
+  await page.goto('./#/demo')
   await expect(page.locator('.trace-card')).toHaveCount(6)
   await page.getByLabel('回放到第 3 条').click()
   const running = page.locator('.trace-card .status.running')
@@ -152,7 +152,7 @@ test('running root and feature cards show matching blue Rose frames at event thr
 
 test('Rose moves only while needed and respects reduced motion during replay', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('./')
+  await page.goto('./#/demo')
   const icon = page.locator('.connection .rose')
   await expect(icon).toHaveAttribute('data-state', 'done')
   const activeColor = await page
@@ -187,7 +187,7 @@ test('call layout works when workers are unavailable', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(window, 'Worker', { value: undefined })
   })
-  await page.goto('./')
+  await page.goto('./#/demo')
   await page.getByRole('button', { name: '调用视图' }).click()
   await expect(page.locator('.trace-card')).toHaveCount(2)
   await expect(page.locator('.react-flow__edge')).toHaveCount(1)

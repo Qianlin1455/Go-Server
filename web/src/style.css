@@ -521,28 +521,40 @@ main {
 .canvas {
   position: relative;
   isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  container: trace-map / inline-size;
   min-height: 0;
   flex: 1;
   background: #fff;
   overflow: hidden;
 }
+.map-surface {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.map-bar,
 .map-title,
-.canvas-actions {
-  position: absolute;
-  z-index: 4;
-  top: 15px;
+.map-legend,
+.map-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.map-bar {
+  flex-shrink: 0;
+  padding: 5px 14px 5px 19px;
+  min-height: 44px;
+  background: white;
+  border-bottom: 1px solid #e8effa;
+  gap: 18px;
 }
 .map-title {
-  left: 17px;
-  display: flex;
-  flex-direction: column;
-  pointer-events: none;
-  background: #fffe;
-  padding: 2px 6px;
-  border-radius: 3px;
+  white-space: nowrap;
 }
 .map-title strong {
-  font-size: 14px;
+  font-size: 13px;
 }
 .counts {
   display: flex;
@@ -550,7 +562,7 @@ main {
   gap: 7px;
   font-size: 12px;
   color: var(--muted);
-  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
 }
 .counts i {
   width: 3px;
@@ -558,13 +570,46 @@ main {
   background: #91a6c5;
   border-radius: 50%;
 }
-.canvas-actions {
-  right: 16px;
-  gap: 5px;
+.map-legend {
+  font-size: 12px;
+  color: var(--muted);
+  border-left: 1px solid var(--line);
+  padding-left: 16px;
 }
-.canvas-actions button {
-  background: #fffffff2;
-  border: 1px solid var(--line);
+.map-legend span {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  gap: 8px;
+}
+.map-legend span::before {
+  content: '';
+  width: 20px;
+  border-top: 2px solid #537dc5;
+}
+.map-legend span.imports::before {
+  border-top-style: dashed;
+}
+.map-legend span::after {
+  content: '';
+  position: absolute;
+  left: 16px;
+  border-left: 6px solid #537dc5;
+  border-block: 4px solid transparent;
+}
+.map-tools {
+  margin-left: auto;
+  gap: 6px;
+}
+.map-scope {
+  font-size: 12px;
+  color: var(--accent);
+  background: var(--light);
+  margin-right: 6px;
+}
+.map-scope[aria-pressed='true'] {
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1px #adcbff;
 }
 .trace-card {
   position: relative;
@@ -745,30 +790,67 @@ main {
   font-size: 9px;
   background: transparent;
 }
-.react-flow__edge-textwrapper {
-  pointer-events: all;
-}
 .zoom {
-  position: absolute;
-  bottom: 15px;
-  left: 16px;
-  z-index: 4;
-  border-radius: 7px;
   gap: 1px;
-  background: white;
-  box-shadow: 0 2px 6px #1639710a;
-  border: 1px solid var(--line);
-  padding: 2px;
 }
 .zoom button {
   font: 11px var(--mono);
   padding: 0 8px;
   min-height: 28px;
 }
+.zoom button:nth-child(2) {
+  width: 47px;
+}
 .zoom button:nth-child(4) {
   border-left: 1px solid var(--line);
   border-radius: 0;
   margin-left: 3px;
+}
+@container trace-map (max-width: 715px) {
+  .map-legend {
+    display: none;
+  }
+}
+@container trace-map (max-width: 630px) {
+  .map-bar {
+    padding: 4px 9px;
+    gap: 6px;
+    min-height: 39px;
+  }
+  .map-title,
+  .counts {
+    gap: 5px;
+    font-size: 11px;
+  }
+  .map-scope span {
+    display: none;
+  }
+  .map-tools,
+  .zoom {
+    gap: 0;
+  }
+  .map-tools button {
+    padding-inline: 6px;
+  }
+  .zoom button:nth-child(2) {
+    width: 41px;
+  }
+}
+@container trace-map (max-width: 445px) {
+  .map-title strong {
+    display: none;
+  }
+}
+@container trace-map (max-width: 336px) {
+  .counts {
+    white-space: normal;
+    max-width: 87px;
+    display: block;
+  }
+  .counts i {
+    display: block;
+    height: 0;
+  }
 }
 .scrubber {
   margin: 9px 9px 0;
@@ -1597,7 +1679,7 @@ dialog::backdrop {
   padding-inline: 11px;
   min-height: 29px;
 }
-.node-chat p.chat-permission {
+.node-chat .chat-permission {
   display: flex;
   gap: 6px;
   margin: 6px 15px 12px;
@@ -1606,6 +1688,18 @@ dialog::backdrop {
 }
 .chat-permission svg {
   margin-top: 1px;
+}
+.node-chat label.chat-permission {
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.chat-permission input {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  margin: 2px 2px 0 0;
+  accent-color: var(--accent);
 }
 .dialog .review-section {
   padding: 12px 0 16px;
@@ -1776,10 +1870,6 @@ dialog::backdrop {
   .insight-heading button[title='展开阅读'] {
     display: none;
   }
-  .zoom {
-    left: 10px;
-    bottom: 12px;
-  }
   .timeline {
     padding: 7px 12px 4px;
   }
@@ -1825,21 +1915,6 @@ dialog::backdrop {
   }
   header > .push {
     gap: 2px;
-  }
-  .map-title {
-    left: 9px;
-    top: 8px;
-  }
-  .map-title strong {
-    font-size: 13px;
-  }
-  .counts {
-    font-size: 11px;
-    margin-top: 2px;
-  }
-  .canvas-actions {
-    right: 11px;
-    top: 10px;
   }
   .timeline b {
     display: none;
@@ -1970,7 +2045,6 @@ dialog::backdrop {
   }
 }
 @media (max-height: 530px) {
-  .map-title,
   .timeline b {
     display: none;
   }

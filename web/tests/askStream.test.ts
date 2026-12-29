@@ -17,7 +17,11 @@ const read = (
   readAnswer(
     new ReadableStream({
       start(ctrl) {
-        for (const b of encoder.encode(raw)) ctrl.enqueue(Uint8Array.of(b))
+        // Split small frames at every byte, including inside UTF-8 codepoints.
+        // The size-limit case only needs to straddle a few network chunks.
+        const bytes = encoder.encode(raw)
+        const chunk = bytes.length > 4096 ? 4096 : 1
+        for (let i = 0; i < bytes.length; i += chunk) ctrl.enqueue(bytes.subarray(i, i + chunk))
         ctrl.close()
       },
     }),

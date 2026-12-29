@@ -6,7 +6,7 @@ test('demo, folding, seek 6 to 7 and inspect original edge', async ({ page }, in
   page.on('request', (request) => {
     if (request.url().includes('/api/')) errors.push(request.url())
   })
-  await page.goto('./')
+  await page.goto('./#/demo')
   await expect(page.locator('.trace-card')).toHaveCount(6)
   await expect(page.locator('.react-flow__edge')).toHaveCount(5)
   await page.screenshot({ path: info.outputPath('desktop.png') })
@@ -34,7 +34,7 @@ test('demo, folding, seek 6 to 7 and inspect original edge', async ({ page }, in
 
 test('mobile drawers and login', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('./')
+  await page.goto('./#/demo')
   await expect(page.locator('.trace-card')).toHaveCount(6)
   await page.screenshot({ path: info.outputPath('mobile.png') })
   await page.getByTitle('执行列表').click()

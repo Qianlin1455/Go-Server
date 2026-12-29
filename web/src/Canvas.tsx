@@ -8,10 +8,12 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from 'react'
 import {
   Background,
+  BaseEdge,
   Handle,
   MarkerType,
   Position,
@@ -19,8 +21,10 @@ import {
   ReactFlowProvider,
   useReactFlow,
   useViewportStore,
+  getNodesBounds,
   getViewportForBounds,
   type Edge,
+  type EdgeProps,
   type Node,
   type NodeProps,
 } from '@xyflow/react'
@@ -30,6 +34,7 @@ import type { Status, TraceNode, TraceEdge } from './protocol'
 import type { View } from './projection'
 import { cardSize, type Direction, type Placement } from './layout'
 import { usePositions } from './useLayout'
+import type { CallPath } from './callLayout'
 import { Loading } from './RoseLoader'
 
 export interface GraphFocus {
@@ -39,6 +44,7 @@ export interface GraphFocus {
   onlyIfClipped?: boolean
 }
 interface CanvasProps {
+  tools?: ReactNode
   nodes: TraceNode[]
   edges: TraceEdge[]
   status: Status
@@ -66,7 +72,7 @@ type Card = Node<
   },
   'trace'
 >
-type Link = Edge<{ edge: TraceEdge }>
+type Link = Edge<{ edge: TraceEdge; path?: CallPath; emphasized: boolean; shift?: string }>
 
 function cardLabel({ kind, label }: TraceNode) {
   if (kind !== 'symbol' && kind !== 'api') return label
@@ -126,9 +132,25 @@ const CardNode = memo(function CardNode({ data }: NodeProps<Card>) {
   )
 })
 const nodeTypes = { trace: CardNode }
-// Numeric padding in React Flow 13 is in pixels. Keep the map title and zoom
-// controls clear when fitting a tall tree.
-const fit = { padding: { x: 20, y: 64 }, maxZoom: 1.18 }
+function CallEdge({ data, markerEnd, style, interactionWidth }: EdgeProps<Link>) {
+  if (!data?.path) return null
+  return (
+    <g transform={data.shift}>
+      <title>
+        {edgeNames[data.edge.kind]} #{data.edge.source_seq}
+      </title>
+      <BaseEdge
+        path={data.path.d}
+        markerEnd={markerEnd}
+        style={style}
+        interactionWidth={interactionWidth}
+      />
+      <circle cx={data.path.x} cy={data.path.y} r="3" fill={style?.stroke} />
+    </g>
+  )
+}
+const edgeTypes = { call: CallEdge }
+const fit = { padding: { x: 20, y: 24 }, maxZoom: 1.18 }
 
 function makeCard(p: Placement, data: Card['data'], entering: boolean): Card {
   const horizontal = data.direction === 'horizontal'
@@ -165,25 +187,36 @@ function makeLink(
   target: string,
   selected: boolean,
   actions: Actions,
+  path: CallPath | undefined,
+  emphasized: boolean,
+  shift?: string,
 ): Link {
   const call = edge.kind !== 'contains'
-  const color = selected ? '#184bbe' : call ? '#3664b8' : '#99b4db'
+  const color = selected ? '#143eae' : emphasized ? '#245edb' : call ? '#6386bd' : '#9ab7df'
   return {
     id: 'e' + edge.source_seq,
     source,
     target,
     selected,
-    data: { edge },
-    type: 'default',
+    data: { edge, path, emphasized, shift },
+    type: call ? 'call' : 'smoothstep',
+    zIndex: selected ? 2 : emphasized ? 1 : 0,
     ariaLabel: edgeNames[edge.kind] + ' #' + edge.source_seq,
-    label: call ? edgeNames[edge.kind] + '  #' + edge.source_seq : undefined,
-    labelStyle: { fill: color, fontSize: 13, fontWeight: 600 },
-    labelBgPadding: [9, 5],
-    labelBgBorderRadius: 5,
-    labelBgStyle: { fill: '#f0f6ff', stroke: '#bcd2f8' },
-    style: { stroke: color, strokeWidth: selected ? 3 : call ? 2 : 1.5 },
-    markerEnd: call ? { type: MarkerType.ArrowClosed, color, width: 18, height: 18 } : undefined,
-    interactionWidth: 23,
+    style: {
+      stroke: color,
+      strokeWidth: selected ? 3 : emphasized ? 2.4 : call ? 1.8 : 1.4,
+      strokeDasharray: edge.kind === 'imports' ? '6 4' : undefined,
+    },
+    markerEnd: path
+      ? {
+          type: MarkerType.ArrowClosed,
+          color,
+          width: path.arrowSize,
+          height: path.arrowSize,
+          markerUnits: 'userSpaceOnUse',
+        }
+      : undefined,
+    interactionWidth: call ? 12 : 16,
     ariaRole: 'button',
     domAttributes: {
       onKeyDown: (event) => {
@@ -222,11 +255,20 @@ interface Scene {
 function useScene(props: CanvasProps, direction: Direction) {
   const { nodes, edges, view, collapsed, status, active, edge, childrenOf } = props
   const actions = useActions(props)
-  const placements = usePositions(nodes, edges, view, direction, collapsed)
-  const positions = useMemo(() => new Map(placements.map((p) => [p.id, p])), [placements])
+  const { placements, paths, failed } = usePositions(nodes, edges, view, direction, collapsed)
+  const positions = useMemo(() => new Map(placements?.map((p) => [p.id, p])), [placements])
   const committed = useRef<Scene>({ cards: [], links: [], byId: new Map() })
   const scene = useMemo(() => {
     const previous = committed.current
+    // Dagre can move the entire component as new callers arrive. Keep the
+    // selected card on the same pixel, translating nodes and SVG paths
+    // together without touching the user's viewport or zoom level.
+    const pin =
+      view === 'calls' && (previous.byId.get(active) ?? previous.cards.find((c) => positions.has(c.id)))
+    const next = pin && positions.get(pin.id)
+    const dx = pin && next ? pin.position.x - next.position.x : 0
+    const dy = pin && next ? pin.position.y - next.position.y : 0
+    const shift = dx || dy ? 'translate(' + dx + ' ' + dy + ')' : undefined
     // Do not animate a full overview or cards mounted by viewport virtualization.
     const reveal =
       previous.cards.length > 0 && nodes.length <= 100 && nodes.length > previous.cards.length
@@ -236,10 +278,13 @@ function useScene(props: CanvasProps, direction: Direction) {
     let cardsChanged = false
     let linksChanged = false
     for (const node of nodes) {
-      const p = positions.get('n' + node.created_seq)
+      const placed = positions.get('n' + node.created_seq)
       // While the worker catches up, a rewind or collapse must not display
       // any node/edge outside the currently visible event prefix.
-      if (!p) continue
+      if (!placed) continue
+      const p = shift
+        ? { ...placed, position: { x: placed.position.x + dx, y: placed.position.y + dy } }
+        : placed
       const old = previous.byId.get(node.id)
       const folded = collapsed.has(node.id)
       const selected = node.id === active && !edge
@@ -277,12 +322,20 @@ function useScene(props: CanvasProps, direction: Direction) {
       const source = byId.get(item.from)
       const target = byId.get(item.to)
       if (!source || !target) continue
+      const path = paths?.get(item.source_seq)
+      if (view === 'calls' && !path) continue
       const old = previous.links[links.length]
       const selected = edge === item.source_seq
+      const emphasized = !edge && (item.to === active || (view === 'calls' && item.from === active))
       const link =
-        old?.data?.edge === item && old.selected === selected
+        old?.data?.edge === item &&
+        old.selected === selected &&
+        old.data.path?.d === path?.d &&
+        old.data.path?.arrowSize === path?.arrowSize &&
+        old.data.shift === shift &&
+        old.data.emphasized === emphasized
           ? old
-          : makeLink(item, source.id, target.id, selected, actions)
+          : makeLink(item, source.id, target.id, selected, actions, path, emphasized, shift)
       if (link !== old) linksChanged = true
       links.push(link)
     }
@@ -294,7 +347,20 @@ function useScene(props: CanvasProps, direction: Direction) {
       links: linksChanged ? links : previous.links,
       byId: cardsChanged ? byId : previous.byId,
     }
-  }, [positions, active, edge, status, childrenOf, nodes, edges, collapsed, view, direction, actions])
+  }, [
+    positions,
+    paths,
+    active,
+    edge,
+    status,
+    childrenOf,
+    nodes,
+    edges,
+    collapsed,
+    view,
+    direction,
+    actions,
+  ])
   useLayoutEffect(() => {
     committed.current = scene
   }, [scene])
@@ -302,16 +368,18 @@ function useScene(props: CanvasProps, direction: Direction) {
     (_: unknown, link: Link) => actions.selectEdge(link.data!.edge),
     [actions],
   )
-  return { scene, onEdgeClick }
+  return { scene, onEdgeClick, failed }
 }
 
-function Zoom({ card }: { card?: Card }) {
-  const { getNodes, getNodesBounds, setViewport, setCenter, zoomIn, zoomOut, zoomTo } = useReactFlow()
+const minZoom = 0.01
+function Zoom({ active }: { active?: string }) {
+  const { getNode, getNodes, getNodesBounds, setViewport, setCenter, zoomIn, zoomOut, zoomTo } =
+    useReactFlow()
   const width = useViewportStore((state) => state.width)
   const height = useViewportStore((state) => state.height)
   function fitCurrent() {
     const bounds = getNodesBounds(getNodes())
-    void setViewport(getViewportForBounds(bounds, width, height, 0.08, fit.maxZoom, fit.padding))
+    void setViewport(getViewportForBounds(bounds, width, height, minZoom, fit.maxZoom, fit.padding))
   }
   const zoom = useViewportStore((state) => Math.round(state.transform[2] * 100))
   return (
@@ -330,14 +398,15 @@ function Zoom({ card }: { card?: Card }) {
       </button>
       <button
         title="定位选中节点"
-        disabled={!card}
-        onClick={() =>
+        disabled={!active}
+        onClick={() => {
+          const card = active && getNode(active)
           card &&
-          void setCenter(card.position.x + card.width! / 2, card.position.y + card.height! / 2, {
-            zoom: 1.2,
-            duration: 0,
-          })
-        }
+            void setCenter(card.position.x + card.width! / 2, card.position.y + card.height! / 2, {
+              zoom: 1.2,
+              duration: 0,
+            })
+        }}
       >
         <Crosshair />
       </button>
@@ -351,7 +420,27 @@ type Size = { width: number; height: number; narrow: boolean }
 // feature, API or symbol and file so they can appear without moving the camera.
 function openingViewport(cards: Card[], size: Size) {
   const { node, status, direction } = cards[0].data
-  if (node.kind !== 'root' || status !== 'running' || cards.length > 3) return
+  if (node.kind !== 'root' || status !== 'running' || cards.length > 3) {
+    const bounds = getNodesBounds(cards)
+    const all = getViewportForBounds(bounds, size.width, size.height, minZoom, fit.maxZoom, fit.padding)
+    if (all.zoom >= 0.76 || cards.length <= 10) return all
+    // Compute from all placements before virtualization. At large sizes start
+    // at the selected node, keeping the nearest boundary just inside the frame.
+    const chosen = cards.find((c) => c.data.active) ?? cards[0]
+    const zoom = Math.min(1, Math.max(0.82, (size.width - 40) / (node.kind === 'root' ? 990 : 1096)))
+    function pan(length: number, start: number, span: number, focus: number) {
+      if (span * zoom <= length - 40) return length / 2 - (start + span / 2) * zoom
+      return Math.max(
+        length - 20 - (start + span) * zoom,
+        Math.min(20 - start * zoom, length / 2 - focus * zoom),
+      )
+    }
+    return {
+      zoom,
+      x: pan(size.width, bounds.x, bounds.width, chosen.position.x + chosen.width! / 2),
+      y: pan(size.height, bounds.y, bounds.height, chosen.position.y + chosen.height! / 2),
+    }
+  }
   const { width, rootWidth, height, rowGap, rankGap } = cardSize
   const bounds =
     direction === 'horizontal'
@@ -374,18 +463,17 @@ const Surface = memo(function Surface({
   scene,
   onEdgeClick,
   size,
-}: ReturnType<typeof useScene> & { size: Size }) {
+}: Pick<ReturnType<typeof useScene>, 'scene' | 'onEdgeClick'> & { size: Size }) {
   const [opening] = useState(() => openingViewport(scene.cards, size))
   return (
     <ReactFlow
       nodes={scene.cards}
       edges={scene.links}
       nodeTypes={nodeTypes}
+      edgeTypes={edgeTypes}
       defaultViewport={opening}
-      fitView={!opening}
-      fitViewOptions={fit}
       onlyRenderVisibleElements={scene.cards.length > 100}
-      minZoom={0.08}
+      minZoom={minZoom}
       maxZoom={2.3}
       nodesDraggable={false}
       nodesConnectable={false}
@@ -412,7 +500,7 @@ function Canvas({
   // An explicit side panel can narrow the surface. Keep the same orientation
   // while it opens so selecting a node doesn't rotate the whole map.
   const direction: Direction = size.narrow ? 'vertical' : 'horizontal'
-  const { scene, onEdgeClick } = useScene(props, direction)
+  const { scene, onEdgeClick, failed } = useScene(props, direction)
   const { setViewport, getViewport, viewportInitialized } = useReactFlow()
   const focused = useRef<number | undefined>(undefined)
   const target = props.focus && scene.byId.get(props.focus.id)
@@ -464,18 +552,19 @@ function Canvas({
         <p>等待 Agent 上报 calls 或 imports 连线。回放时可前进到下一条事件。</p>
       </div>
     )
+  if (failed)
+    return (
+      <div className="empty-panel" role="alert">
+        调用关系排版失败，请重新打开调用视图。
+      </div>
+    )
   if (!scene.cards.length)
     return (
       <div className="empty-panel">
         <Loading>正在排列调用关系…</Loading>
       </div>
     )
-  return (
-    <>
-      <Surface scene={scene} onEdgeClick={onEdgeClick} size={size} />
-      <Zoom card={scene.byId.get(props.active)} />
-    </>
-  )
+  return <Surface scene={scene} onEdgeClick={onEdgeClick} size={size} />
 }
 
 export default function Flow(props: CanvasProps) {
@@ -497,14 +586,33 @@ export default function Flow(props: CanvasProps) {
     const observer = new ResizeObserver(resize)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [])
+  }, [props.view, size?.narrow])
+  const active = props.nodes.find((n) => n.id === props.active)
   return (
-    <div ref={host} style={{ height: '100%', width: '100%' }}>
-      {size && (
-        <ReactFlowProvider key={props.view}>
-          <Canvas props={props} size={size} host={host} />
-        </ReactFlowProvider>
-      )}
-    </div>
+    <ReactFlowProvider key={props.view + (size?.narrow ? '-narrow' : '')}>
+      <div className="map-bar">
+        <div className="map-title">
+          <strong>{props.view === 'tree' ? '任务地图' : '调用图'}</strong>
+          <span className="counts">
+            {props.nodes.length} 个节点
+            <i />
+            {props.edges.length} 条关系
+          </span>
+        </div>
+        {props.view === 'calls' && props.edges.length > 0 && (
+          <div className="map-legend">
+            {props.edges.some((e) => e.kind === 'calls') && <span>调用</span>}
+            {props.edges.some((e) => e.kind === 'imports') && <span className="imports">导入</span>}
+          </div>
+        )}
+        <div className="map-tools">
+          {props.tools}
+          {active && <Zoom active={'n' + active.created_seq} />}
+        </div>
+      </div>
+      <div ref={host} className="map-surface">
+        {size && <Canvas props={props} size={size} host={host} />}
+      </div>
+    </ReactFlowProvider>
   )
 }

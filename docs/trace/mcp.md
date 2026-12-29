@@ -62,7 +62,9 @@ env_vars = ["TRACE_API_URL", "TRACE_USER_ID", "TRACE_PROJECT_ID", "TRACE_TOKEN",
 | `trace_check` | node_id、name、result、summary | passed、failed、not_run 选其一，摘要不超过 2 KiB |
 | `trace_finish` | outcome、summary | completed、failed、cancelled 选其一，说明未验证项 |
 
-可以这样发起第一次调查。
+**从工作区接续**　在「新建执行」里填写根节点标题，按需关联任务和源码版本。点「开始执行」后网页已经写入 `session.started`。点「连接 Agent 继续执行」，核对账号及 `TRACE_PROJECT_ID` 并复制上报要求。MCP 进程在启动时读取环境，切换项目后请重新连接。第一条工具调用用 `trace_node`，填写指引里的 `session_id` 和 `parent_id=root`。新功能节点的 `id` 须在该执行内唯一。重复调用 `trace_start` 可能另开一张地图。详见[自定义根节点](../../改动/16.4-自定义根节点与接续上报.md)。
+
+**从 Agent 发起新执行**　尚未在网页建图时，可以这样发起第一次调查。
 
 > 只读调查本项目源码问答在什么条件下提前返回。先调用 trace_start，使用返回的会话 ID。核对 Handler 和 Service 后用 trace_node 依次登记功能、接口、函数和相对文件路径，核对行号后用 trace_link 上报连线。用 trace_check 如实报告测试情况，未运行就填 not_run。用 trace_progress 和 trace_finish 总结。不要修改代码或上传源码。
 

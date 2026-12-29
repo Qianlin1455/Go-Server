@@ -24,6 +24,7 @@ test('projects and execution route survive refresh, accounts cannot see each oth
         { id: 1, name: '示例项目' },
         { id: 2, name: '项目 B' },
       ])
+    if (/\/(tasks|repositories|imports)$/.test(url.pathname)) return ok({ items: [], total: 0 })
     if (url.pathname.endsWith('/trace-sessions'))
       return ok({
         sessions: [demoId, other, third].map((id, index) => ({
@@ -61,6 +62,9 @@ test('projects and execution route survive refresh, accounts cannot see each oth
   }
   await page.goto('./#/projects/')
   await login('a@example.test')
+  await expect(page.getByRole('heading', { name: '示例项目' })).toBeVisible()
+  await expect(page.locator('.trace-card')).toHaveCount(0)
+  await page.getByText('测试执行 0').click()
   await expect(page.locator('.trace-card')).toHaveCount(6)
   await page.getByText('测试执行 1').click()
   await page.getByText('测试执行 2').click()
@@ -133,6 +137,7 @@ test('new users can register, sign in and open their first project', async ({ pa
       expect(req.postDataJSON()).toEqual({ name: '第一个项目' })
       return ok({ id: 71, name: '第一个项目' })
     }
+    if (/\/(tasks|repositories|imports)$/.test(path)) return ok({ items: [], total: 0 })
     if (path.endsWith('/projects/71/trace-sessions')) return ok({ sessions: [] })
     return route.abort()
   })
@@ -149,7 +154,7 @@ test('new users can register, sign in and open their first project', async ({ pa
   await page.getByLabel('项目名称').fill('  第一个项目  ')
   await page.getByRole('button', { name: '创建项目' }).click()
   await expect(page).toHaveURL(/#\/projects\/71$/)
-  await expect(page.getByText('尚无执行记录，等待 Agent 开始任务。')).toBeVisible()
+  await expect(page.getByText(/尚无执行记录。新建执行后/)).toBeVisible()
   await page.getByRole('button', { name: '查看 Agent 接入步骤' }).click()
   await expect(page.getByRole('dialog')).toContainText('项目 #71')
   expect(calls).toEqual(['/api/v1/auth/register', '/api/v1/auth/login', '/api/v1/projects'])

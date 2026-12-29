@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { readStream, contiguous } from '../src/feed'
-import { gridLayout, positionNodes, type Placement } from '../src/layout'
+import { layoutCalls } from '../src/callLayout'
+import { positionNodes, type Placement } from '../src/layout'
 import { demoEvents as events, type TraceNode } from '../src/protocol'
 import { project, visibleGraph } from '../src/projection'
 
@@ -64,7 +65,7 @@ it.each(['horizontal', 'vertical'] as const)(
     for (const layout of [
       positions,
       positionNodes(more, edges, direction),
-      gridLayout({ nodes: more, edges, direction }),
+      layoutCalls({ nodes: more, edges, direction }).placements,
     ]) {
       for (const [i, item] of layout.entries())
         expect(layout.slice(i + 1).some((p) => overlaps(p, item))).toBe(false)

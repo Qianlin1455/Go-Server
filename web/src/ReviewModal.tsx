@@ -15,12 +15,11 @@ import {
   type Evidence,
 } from './evidence'
 
-interface Props {
+type Props = {
   context: Context
-  graph: Graph
   close: () => void
-}
-export function ReviewModal({ context, graph, close }: Props) {
+} & ({ graph: Graph; taskId?: never } | { graph?: never; taskId: string })
+export function ReviewModal({ context, graph, taskId, close }: Props) {
   const [review, setReview] = useState<Review>()
   const [chosen, setChosen] = useState<string>()
   const [preview, setPreview] = useState<Evidence>()
@@ -30,15 +29,16 @@ export function ReviewModal({ context, graph, close }: Props) {
   const [abort] = useState(() => new AbortController())
   const lock = useRef(false)
   const api = context.api!
-  const base = '/tasks/' + graph.task_id
-  const candidates = options(graph, context.sid)
+  const id = graph?.task_id ?? taskId
+  const base = '/tasks/' + id
+  const candidates = graph ? options(graph, context.sid) : []
   const selected = candidates.find((item) => item.seq === chosen && !item.locked)
   const pick = (status: Evidence['status']) => ({ ...selected!.value, status })
   const confirmed = (body: Evidence) => review && existing(review, body)
 
   async function read() {
     const result = (await api.json<Review>(base + '/retrospective', abort.signal)).data
-    if (result.task.id !== graph.task_id || result.task.project_id !== context.project)
+    if (result.task.id !== id || result.task.project_id !== context.project)
       throw new ApiError(409, 'MISMATCH', '关联任务与当前项目不一致。')
     setReview(result)
     return result
@@ -130,7 +130,7 @@ export function ReviewModal({ context, graph, close }: Props) {
     })
   }
   return (
-    <Modal title={'任务证据与复盘 #' + graph.task_id} close={close} wide>
+    <Modal title={'任务证据与复盘 #' + id} close={close} wide>
       <div className="review-heading row">
         <b>{review?.task.title}</b>
         {review && (
@@ -143,9 +143,13 @@ export function ReviewModal({ context, graph, close }: Props) {
           刷新复盘
         </button>
       </div>
-      <p>
-        来源 {graph.agent} · 会话 <code>{context.sid}</code>
-      </p>
+      {graph ? (
+        <p>
+          来源 {graph.agent} · 会话 <code>{context.sid}</code>
+        </p>
+      ) : (
+        <p>在关联执行的任务地图中打开「任务证据与复盘」，可从检查结果、执行摘要和源码版本提取证据。</p>
+      )}
       {message && (
         <p role="status" className="notice">
           {message}
@@ -158,7 +162,7 @@ export function ReviewModal({ context, graph, close }: Props) {
       )}
       {review && (
         <>
-          {review.task.status !== 'done' && !finish && (
+          {graph && review.task.status !== 'done' && !finish && (
             <section className="review-section">
               <h3>可选证据</h3>
               {!candidates.length && <p>尚无检查报告、执行摘要或绑定版本。</p>}

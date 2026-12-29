@@ -6,6 +6,7 @@ import { lines } from './display'
 import { RoseLoader } from './RoseLoader'
 
 type Citation = Answer['citations'][number]
+const provider = import.meta.env.VITE_ASK_PROVIDER?.trim()
 interface ChatProps {
   api: Api
   endpoint: string
@@ -16,6 +17,7 @@ interface ChatProps {
 }
 
 export function NodeChat({ api, endpoint, file, source, lineCount, locate }: ChatProps) {
+  const [consent, setConsent] = useState(false)
   const [question, setQuestion] = useState('')
   const [sent, setSent] = useState('')
   const [answer, setAnswer] = useState<Answer>()
@@ -42,12 +44,13 @@ export function NodeChat({ api, endpoint, file, source, lineCount, locate }: Cha
   async function ask(e: FormEvent) {
     e.preventDefault()
     const text = question.trim()
-    if (!text || pending.current || disabled) return
+    if (!text || pending.current || disabled || (provider && !consent)) return
     if (new TextEncoder().encode(text).length > 2048) {
       setMessage('问题超过 2 KiB，请缩短。')
       return
     }
     const controller = new AbortController()
+    setConsent(false)
     pending.current = controller
     following.current = true
     setSent(text)
@@ -242,17 +245,33 @@ export function NodeChat({ api, endpoint, file, source, lineCount, locate }: Cha
               停止生成
             </button>
           ) : (
-            <button className="primary push" key="send" disabled={disabled || !question.trim()}>
+            <button
+              className="primary push"
+              key="send"
+              disabled={disabled || !question.trim() || (!!provider && !consent)}
+            >
               <ArrowUp />
               提问
             </button>
           )}
         </div>
       </form>
-      <p className="chat-permission">
-        <ShieldCheck size={15} />
-        只发送本次问题和相交的源码片段，最多 4 段、合计 16 KiB。范围可能大于选区。
-      </p>
+      {provider ? (
+        <label className="chat-permission">
+          <input
+            type="checkbox"
+            checked={consent}
+            disabled={busy || disabled}
+            onChange={(e) => setConsent(e.target.checked)}
+          />
+          <span>允许将本次问题与最多 4 段源码（合计 16 KiB，可能超出选区）发送给 {provider}。</span>
+        </label>
+      ) : (
+        <p className="chat-permission">
+          <ShieldCheck size={15} />
+          只发送本次问题和相交的源码片段，最多 4 段、合计 16 KiB。范围可能大于选区。
+        </p>
+      )}
     </section>
   )
 }
