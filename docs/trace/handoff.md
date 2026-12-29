@@ -63,6 +63,6 @@
 - [TestTraceMigration](../../internal/database/trace_migration_test.go) 需要本机提供 `mysqld` 和带 MySQL 驱动的 `migrate`。在新的 PowerShell 终端先运行 `$env:TRACE_MIGRATION_TEST = '1'`，再运行 `go test ./internal/database -run '^TestTraceMigration$' -count=1 -v`。确认没有跳过。测试会[自行启动一次性 MySQL](../../internal/database/trace_mysql_test.go)，不用现有 DSN。
 - 空库安装到 18，与版本 17 写入[旧业务样本](../../internal/database/testdata/trace_v17.sql)后升级的 Trace 表定义一致。临时库升级、回退和重新升级时，逐次对照 13 张旧表共 25 条记录。回退会丢失 Trace 历史。详见 [03.3 验收记录](../../改动/03.3-验证空库安装和旧数据升级.md)。
 
-## 下一步 · 03.4
+## 03.4 已完成 · 索引与回放基准
 
-对长会话读取和项目列表执行 `EXPLAIN`，核对索引并记录不同事件数量下的回放耗时。项目可写性、重试内容比较、HTTP 回执和并发追加留给 PR 04，P1 继续拒绝绑定快照。
+[实测记录](../../改动/03.4-验证查询索引并记录回放基准.md)覆盖事件首尾页、项目列表和操作键。五次基准中位数为 17,665、159,553、1,281,110 ns/op。下一步在 PR 04 处理项目可写性、重试内容比较、HTTP 回执和并发追加。
