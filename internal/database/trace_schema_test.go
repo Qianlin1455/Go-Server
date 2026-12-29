@@ -25,6 +25,11 @@ func TestTraceSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	verifyTraceSchema(t, db)
+}
+
+func verifyTraceSchema(t *testing.T, db *sql.DB) {
+	t.Helper()
 	tx, err := db.BeginTx(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
