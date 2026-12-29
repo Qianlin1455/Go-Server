@@ -97,6 +97,8 @@ func (h *TraceHandler) stream(c *gin.Context) {
 		return
 	}
 	c.Header("Content-Type", "text/event-stream; charset=utf-8")
+	activeStreams.Add(1)
+	defer activeStreams.Add(-1)
 	c.Header("X-Accel-Buffering", "no")
 	if !traceFrame(ctx, c.Writer, []byte(": connected\n\n")) {
 		return

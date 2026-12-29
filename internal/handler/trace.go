@@ -123,6 +123,7 @@ func (h *TraceHandler) write(c *gin.Context) {
 	}
 	receipt, err := h.svc.Record(c.Request.Context(), scope, event)
 	if err != nil {
+		c.Set("trace_commit_failed", true)
 		traceError(c, err)
 		return
 	}
@@ -244,6 +245,7 @@ func (h *TraceHandler) graph(c *gin.Context) {
 		traceError(c, err)
 		return
 	}
+	c.Set("trace_seq", st.LastSeq)
 	traceOK(c, viewGraph(st, header))
 }
 func (h *TraceHandler) events(c *gin.Context) {
@@ -274,6 +276,9 @@ func (h *TraceHandler) events(c *gin.Context) {
 			return
 		}
 		rows = append(rows, row)
+	}
+	if len(rows) > 0 {
+		c.Set("trace_seq", rows[len(rows)-1].Seq)
 	}
 	traceOK(c, gin.H{"events": rows, "last_seq": traceNumber(page.LastSeq), "status": status, "has_more": page.HasMore})
 }

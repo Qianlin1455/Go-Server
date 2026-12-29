@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"io"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"strconv"
@@ -255,9 +257,10 @@ func main() {
 	// 5. 注册全局 Middleware
 	// ========================================
 	r.Use(midware.RequestID())
-	r.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipQueryString: true}))
+	r.Use(handler.RequestLog(slog.New(slog.NewJSONHandler(os.Stderr, nil))))
 
-	r.Use(gin.CustomRecovery(func(c *gin.Context, recovered any) {
+	// Avoid dumping raw headers, URLs or panic values. RequestLog records 500.
+	r.Use(gin.CustomRecoveryWithWriter(io.Discard, func(c *gin.Context, recovered any) {
 		c.Abort()
 
 		response.Error(
@@ -274,6 +277,9 @@ func main() {
 	// 6. 注册公共路由
 	// ========================================
 	ordinary.GET("/healthz", handler.HandleHealthz)
+	if err := mountWorkbench(ordinary, os.Getenv("WEB_DIST")); err != nil {
+		log.Fatalf("initialize workbench: %v", err)
+	}
 
 	auth := ordinary.Group("/api/v1/auth")
 	{

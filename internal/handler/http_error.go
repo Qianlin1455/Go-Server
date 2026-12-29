@@ -157,6 +157,7 @@ func WriteServiceerror(c *gin.Context, err error) {
 		message = "服务器内部错误"
 	}
 
+	c.Set("trace_code", code)
 	c.AbortWithStatusJSON(status, gin.H{
 		"code":    code,
 		"message": message,

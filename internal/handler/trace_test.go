@@ -1,8 +1,10 @@
 package handler
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -29,7 +31,8 @@ func TestTraceHTTP(t *testing.T) {
 	owner, _ := manager.Generate(user.ID)
 	foreign, _ := manager.Generate(other.ID)
 	r := gin.New()
-	r.Use(midware.RequestID(), midware.Timeout(12*time.Second))
+	var audit bytes.Buffer
+	r.Use(midware.RequestID(), RequestLog(slog.New(slog.NewJSONHandler(&audit, nil))), midware.Timeout(12*time.Second))
 	NewTraceHandler(service.NewTraceService(db)).RegisterRoutes(r.Group("/api/v1", midware.JWTAuth(manager)))
 	path := fmt.Sprintf("/api/v1/projects/%d/trace-sessions", project.ID)
 	const sid = "/00000000-0000-4000-8000-123456789012"
@@ -41,10 +44,33 @@ func TestTraceHTTP(t *testing.T) {
 		w := httptest.NewRecorder()
 		req := httptest.NewRequest(method, path+suffix, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Request-ID", "replay-test-04")
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
 		r.ServeHTTP(w, req)
+		var record struct {
+			ID        string `json:"request_id"`
+			Code      string `json:"code"`
+			Seq       uint64 `json:"seq"`
+			Duplicate bool   `json:"duplicate"`
+			Failed    int    `json:"commit_failures_total"`
+			Replays   int    `json:"replays"`
+			Replay    *int   `json:"replay_us"`
+		}
+		if json.Unmarshal(audit.Bytes(), &record) != nil || record.ID != "replay-test-04" || strings.Contains(audit.String(), owner) || strings.Contains(audit.String(), "operation_id") || strings.Contains(audit.String(), "payload") {
+			t.Fatal("invalid or sensitive request log")
+		}
+		if code == "OPERATION_CONFLICT" && (record.Code != code || record.Failed == 0) {
+			t.Fatal("missing conflict metric")
+		}
+		if method == "PUT" && want == 200 && (!record.Duplicate || record.Seq != 1 || record.Replays != 0) {
+			t.Fatal("missing duplicate receipt")
+		}
+		if strings.HasSuffix(suffix, "/graph") && want == 200 && (record.Seq != 3 || record.Replays != 1 || record.Replay == nil || *record.Replay < 0) {
+			t.Fatalf("invalid graph timing: seq=%d replays=%d", record.Seq, record.Replays)
+		}
+		audit.Reset()
 		var out struct {
 			Code string
 			Data map[string]any

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -28,7 +29,8 @@ func Run(ctx context.Context, args []string) error {
 		return err
 	}
 	defer s.close()
-	q := &queue{store: s, api: newAPI(c)}
+	q := &queue{store: s, api: newAPI(c), log: slog.New(slog.NewJSONHandler(os.Stderr, nil)), lastDepth: -1}
+	q.reportDepth()
 	if mode != "" {
 		if mode == "flush" {
 			q.drain(ctx, true)

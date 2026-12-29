@@ -126,6 +126,7 @@ func decodeTraceRow(row model.TraceEvent) (trace.Event, error) {
 }
 
 func replayTrace(ctx context.Context, tx *gorm.DB, scope repository.TraceScope, session *model.TraceSession) (trace.SessionState, error) {
+	defer timeTraceReplay(ctx)()
 	events := make([]trace.Event, 0, min(session.LastSeq, 5000))
 	for uint64(len(events)) < session.LastSeq {
 		page, err := repository.ListTraceEvents(ctx, tx, scope, uint64(len(events)), 200)

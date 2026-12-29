@@ -3,6 +3,7 @@ package tracemcp
 import (
 	"bytes"
 	"context"
+	"log/slog"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -16,10 +17,20 @@ import (
 type queue struct {
 	mu sync.Mutex
 	*store
-	api     *api
-	paused  string
-	sending bool
-	broken  bool
+	api       *api
+	paused    string
+	sending   bool
+	broken    bool
+	log       *slog.Logger
+	lastDepth int
+}
+
+// Called with mu held. Counters only, never event bodies or credentials.
+func (q *queue) reportDepth() {
+	if q.log != nil && q.lastDepth != len(q.pending) {
+		q.lastDepth = len(q.pending)
+		q.log.Info("trace_queue", "pending", q.lastDepth)
+	}
 }
 
 func (q *queue) submit(ctx context.Context, op operation) result {
@@ -58,6 +69,7 @@ func (q *queue) submit(ctx context.Context, op operation) result {
 		return rejected
 	}
 	q.pending = append(q.pending, item)
+	q.reportDepth()
 	if head != nil {
 		return q.waiting(op, head)
 	}
@@ -110,6 +122,7 @@ func (q *queue) deliver(ctx context.Context, i int) result {
 			return r
 		}
 		q.pending = slices.Delete(q.pending, i, i+1)
+		q.reportDepth()
 		return r
 	}
 	item.Attempts++
