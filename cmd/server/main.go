@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"io"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 
 	"GoServer/internal/cache"
@@ -189,7 +192,8 @@ func main() {
 		}
 		completer = client
 	}
-	askHandler := handler.NewAskHandler(service.NewAskService(sourceService, completer))
+	askSvc := service.NewAskService(sourceService, completer)
+	askHandler := handler.NewAskHandler(askSvc)
 
 	authService := service.NewAuthService(db, jwtManager)
 	authHandler := handler.NewAuthHandler(authService)
@@ -241,6 +245,8 @@ func main() {
 	// 4. 创建 Gin Engine
 	// ========================================
 	r := gin.New()
+	// Keep percent-encoded slashes in a node ID inside one path segment.
+	r.UseRawPath = true
 
 	// 不信任任意代理，适用于当前本地开发环境
 	if err := r.SetTrustedProxies(nil); err != nil {
@@ -251,9 +257,10 @@ func main() {
 	// 5. 注册全局 Middleware
 	// ========================================
 	r.Use(midware.RequestID())
-	r.Use(gin.Logger())
+	r.Use(handler.RequestLog(slog.New(slog.NewJSONHandler(os.Stderr, nil))))
 
-	r.Use(gin.CustomRecovery(func(c *gin.Context, recovered any) {
+	// Avoid dumping raw headers, URLs or panic values. RequestLog records 500.
+	r.Use(gin.CustomRecoveryWithWriter(io.Discard, func(c *gin.Context, recovered any) {
 		c.Abort()
 
 		response.Error(
@@ -264,21 +271,24 @@ func main() {
 		)
 	}))
 
-	r.Use(midware.Timeout(12 * time.Second))
+	ordinary := r.Group("", midware.Timeout(12*time.Second))
 
 	// ========================================
 	// 6. 注册公共路由
 	// ========================================
-	r.GET("/healthz", handler.HandleHealthz)
+	ordinary.GET("/healthz", handler.HandleHealthz)
+	if err := mountWorkbench(ordinary, os.Getenv("WEB_DIST")); err != nil {
+		log.Fatalf("initialize workbench: %v", err)
+	}
 
-	auth := r.Group("/api/v1/auth")
+	auth := ordinary.Group("/api/v1/auth")
 	{
 		auth.POST("/register", authHandler.Register)
 		auth.POST("/login", authHandler.Login)
 	}
 
 	// 需要 JWT 才能访问的私有路由
-	private := r.Group("/api/v1")
+	private := ordinary.Group("/api/v1")
 	private.Use(midware.JWTAuth(jwtManager))
 	{
 		private.GET("/users/me", handler.HandleMe)
@@ -345,13 +355,41 @@ func main() {
 		private.GET("/imports/:id", handler.GetImportJob(importService))
 		sourceHandler.RegisterRoutes(private)
 		askHandler.RegisterRoutes(private)
+		if enabled("TRACE_ENABLED", true) {
+			traceSvc := service.NewTraceService(db)
+			traces := handler.NewTraceHandler(traceSvc)
+			traces.RegisterRoutes(private)
+			evidence := handler.NewTraceEvidenceHandler(service.NewTraceEvidenceService(traceSvc, askSvc))
+			evidence.RegisterRoutes(private)
+			streams := r.Group("/api/v1", midware.JWTAuth(jwtManager))
+			evidence.RegisterStream(streams)
+			if enabled("TRACE_STREAM_ENABLED", true) {
+				traces.RegisterStream(streams)
+			}
+		}
 	}
 	// ========================================
 	// 7. 启动 HTTP Server
 	// ========================================
-	log.Println("Go-Server starting on :8080")
+	addr := os.Getenv("SERVER_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:8080"
+	}
+	log.Printf("Go-Server starting on %s", addr)
 
-	if err := r.Run(":8080"); err != nil {
+	if err := r.Run(addr); err != nil {
 		log.Fatalf("HTTP 服务启动失败: %v", err)
 	}
+}
+
+func enabled(key string, fallback bool) bool {
+	value, ok := os.LookupEnv(key)
+	if !ok {
+		return fallback
+	}
+	on, err := strconv.ParseBool(value)
+	if err != nil {
+		log.Fatalf("%s must be a boolean", key)
+	}
+	return on
 }

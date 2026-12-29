@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"time"
 
 	"GoServer/internal/security"
 
@@ -12,6 +13,12 @@ import (
 
 // 自定义 Context Key，避免与其他包发生键冲突
 type userIDContextKey struct{}
+type expiryContextKey struct{}
+
+func TokenExpiry(ctx context.Context) time.Time {
+	t, _ := ctx.Value(expiryContextKey{}).(time.Time)
+	return t
+}
 
 // JWTAuth 验证客户端携带的 JWT
 func JWTAuth(manager *security.JWTManager) gin.HandlerFunc {
@@ -47,7 +54,7 @@ func JWTAuth(manager *security.JWTManager) gin.HandlerFunc {
 		}
 
 		// 3. 验证 JWT
-		userID, err := manager.Verify(parts[1])
+		userID, expires, err := manager.VerifyWithExpiry(parts[1])
 		if err != nil {
 			c.AbortWithStatusJSON(
 				http.StatusUnauthorized,
@@ -65,6 +72,7 @@ func JWTAuth(manager *security.JWTManager) gin.HandlerFunc {
 			userIDContextKey{},
 			userID,
 		)
+		ctx = context.WithValue(ctx, expiryContextKey{}, expires)
 
 		c.Request = c.Request.WithContext(ctx)
 

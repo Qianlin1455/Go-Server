@@ -81,11 +81,6 @@ func decodePayload(kind EventType, data jsontext.Value) (Payload, error) {
 func decodeAs[T Payload](data jsontext.Value) (Payload, error) {
 	var p T
 	if err := json.Unmarshal(data, &p, json.RejectUnknownMembers(true), rejectNull); err != nil {
-		var field *json.SemanticError
-		if p.eventType() == EventSessionStarted && errors.Is(err, json.ErrUnknownName) &&
-			errors.As(err, &field) && field.JSONPointer == "/import_job_id" {
-			return nil, fmt.Errorf("%w: payload.import_job_id is not supported in P1", ErrInvalidEvent)
-		}
 		return nil, fmt.Errorf("%w: payload: %v", ErrInvalidEvent, err)
 	}
 	return p, nil

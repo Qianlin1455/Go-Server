@@ -18,6 +18,8 @@ type SourceHandler struct {
 func NewSourceHandler(svc *service.SourceService) *SourceHandler { return &SourceHandler{svc: svc} }
 
 func (h *SourceHandler) RegisterRoutes(private *gin.RouterGroup) {
+	private.GET("/projects/:id/repositories", h.ListRepositories)
+	private.GET("/projects/:id/imports", h.ListImports)
 	private.GET("/projects/:id/source-files", h.ListFiles)
 	private.GET("/projects/:id/source-files/:file_id", h.GetFile)
 	private.GET("/projects/:id/source-files/:file_id/spans", h.ListSpans)

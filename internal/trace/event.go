@@ -16,9 +16,10 @@ type Payload interface {
 }
 
 type SessionStarted struct {
-	Title  string  `json:"title"`
-	Agent  string  `json:"agent"`
-	TaskID *uint64 `json:"task_id,omitempty"`
+	Title       string  `json:"title"`
+	Agent       string  `json:"agent"`
+	TaskID      *uint64 `json:"task_id,omitempty"`
+	ImportJobID *uint64 `json:"import_job_id,omitempty"`
 }
 
 func (SessionStarted) eventType() EventType { return EventSessionStarted }

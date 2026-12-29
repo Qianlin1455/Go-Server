@@ -9,11 +9,12 @@ import (
 // SessionState is the projection of one ordered event stream through LastSeq.
 // The root label holds the session title. Its status comes from the session.
 type SessionState struct {
-	Agent   string
-	TaskID  *uint64
-	Status  SessionStatus
-	Summary string
-	LastSeq uint64
+	Agent       string
+	TaskID      *uint64
+	ImportJobID *uint64
+	Status      SessionStatus
+	Summary     string
+	LastSeq     uint64
 
 	Nodes  map[NodeID]Node
 	Edges  []Edge  // First appearance order, including derived contains edges.

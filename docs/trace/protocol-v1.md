@@ -1,6 +1,6 @@
 # Trace 事件协议 v1
 
-P1 已实现 [单条事件解码和校验](../../internal/trace/decode.go)、[单步更新](../../internal/trace/apply.go) 和 [内存回放](../../internal/trace/replay.go)。以下 HTTP 接口尚待实现。参见 [改造方案](../Go-Server-v2.0改造方案与开发路线.md)、[固定样例](../Go-Server-v2.0-trace-demo.json) 和 [基线记录](./baseline.md)。
+P1 已实现 [单条事件解码和校验](../../internal/trace/decode.go)、[单步更新](../../internal/trace/apply.go) 和 [内存回放](../../internal/trace/replay.go)。[HTTP 接口](./api.md)已在私有组注册。参见 [改造方案](../Go-Server-v2.0改造方案与开发路线.md)、[固定样例](../Go-Server-v2.0-trace-demo.json) 和 [基线记录](./baseline.md)。
 
 ## 一次执行的边界
 
@@ -51,7 +51,7 @@ P1 已实现 [单条事件解码和校验](../../internal/trace/decode.go)、[�
 
 | 类型 | payload | 状态变化 |
 |---|---|---|
-| `session.started` | `title, agent, task_id?, import_job_id?` | 创建 `root` 并进入 `running`。任务应属于同一用户和项目。快照绑定到 P4 实现，P1 明确拒绝该可选参数 |
+| `session.started` | `title, agent, task_id?, import_job_id?` | 创建 `root` 并进入 `running`。任务应属于同一用户和项目。可指定同用户同项目的成功导入任务，版本由服务端读取 |
 | `node.added` | `id, kind, parent_id, label` | 节点 ID 在会话内唯一。父节点必须先存在，自动增加一条父指向子的 `contains` 边。类型限 `feature / api / symbol / file` |
 | `edge.added` | `from, to, kind, location_id?` | 两端须存在，`kind` 为 `calls / imports`。定位节点须为文件。调用图允许环。按端点、类型和位置去重显示 |
 | `check.reported` | `node_id, name, result, summary` | 引用已存在节点，追加 `passed / failed / not_run`，保留历史。“未运行”与“无记录”分别展示 |
@@ -91,4 +91,4 @@ P1 已实现 [单条事件解码和校验](../../internal/trace/decode.go)、[�
 | 9 | 完成功能 | 6 / 5 / 1 | 功能 `done`，会话仍在执行 |
 | 10 | 结束调查 | 6 / 5 / 1 | `completed`，测试仍未运行，业务任务更新数为 0 |
 
-02.2 已实现 [TestReplayDemo、TestReplayInvalidReference 和 TestReplayAfterFinish](../../internal/trace/replay_test.go)。后续在存储层检查原样重发 10 条后新增 0 条、同键改内容冲突、重试首事件不重复建会话、写失败后无序号间隙。
+02.2 已实现 [TestReplayDemo、TestReplayInvalidReference 和 TestReplayAfterFinish](../../internal/trace/replay_test.go)。[HTTP 复测](../../scripts/e2e/trace-replay.ps1)和[并发实测](../../internal/service/trace_concurrency_test.go)覆盖重发不新增、同键冲突、重试首事件与中途写失败。流、文件和问答路径见 [API](./api.md)。
