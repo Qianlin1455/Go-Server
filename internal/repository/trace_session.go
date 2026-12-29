@@ -29,21 +29,26 @@ func requireTraceTx(tx *gorm.DB) error {
 }
 
 // CreateTraceSession creates the header only. The caller must append the start
-// event in the same transaction. The task FK alone does not check the project.
+// event in the same transaction. Both optional links must belong to the same
+// owner and project. Copy the revision directly from the successful import.
 func CreateTraceSession(ctx context.Context, tx *gorm.DB, scope TraceScope, start trace.SessionStarted) error {
 	if err := requireTraceTx(tx); err != nil {
 		return err
 	}
 	result := tx.WithContext(ctx).Exec(`INSERT INTO trace_sessions
-		(id, project_id, user_id, task_id, title, agent, started_at, updated_at)
-		SELECT ?, p.id, p.user_id, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)
+		(id, project_id, user_id, task_id, import_job_id, revision_sha, title, agent, started_at, updated_at)
+		SELECT ?, p.id, p.user_id, ?, j.id, j.revision_sha, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)
 		FROM projects AS p
+		LEFT JOIN import_jobs AS j ON j.id = ? AND j.project_id = p.id AND j.user_id = p.user_id
+		    AND j.status = ? AND REGEXP_LIKE(j.revision_sha, '^[0-9a-fA-F]{40}$')
 		WHERE p.id = ? AND p.user_id = ?
+		  AND (? IS NULL OR j.id IS NOT NULL)
 		  AND (? IS NULL OR EXISTS (
 		      SELECT 1 FROM tasks AS t
 		      WHERE t.id = ? AND t.user_id = p.user_id AND t.project_id = p.id
 		  ))`, scope.SessionID, start.TaskID, start.Title, start.Agent,
-		scope.ProjectID, scope.UserID, start.TaskID, start.TaskID)
+		start.ImportJobID, model.ImportJobSucceeded, scope.ProjectID, scope.UserID,
+		start.ImportJobID, start.TaskID, start.TaskID)
 	if result.Error != nil {
 		return databaseError(ctx, "create trace session", result.Error)
 	}

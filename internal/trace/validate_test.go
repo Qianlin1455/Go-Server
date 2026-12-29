@@ -63,6 +63,8 @@ func TestInvalidPayloadFields(t *testing.T) {
 		{EventSessionStarted, "agent", `{"title":"start"}`},
 		{EventSessionStarted, "task_id", `{"agent":"a","title":"start","task_id":0}`},
 		{EventSessionStarted, "import_job_id", `{"agent":"a","title":"start","import_job_id":null}`},
+		{EventSessionStarted, "import_job_id", `{"agent":"a","title":"start","import_job_id":0}`},
+		{EventSessionStarted, "import_job_id", `{"agent":"a","title":"start","import_job_id":-1}`},
 		{EventNodeAdded, "id", `{"parent_id":"root","label":"x","kind":"api"}`},
 		{EventNodeAdded, "parent_id", `{"id":"a","label":"x","kind":"symbol"}`},
 		{EventNodeAdded, "label", `{"id":"a","parent_id":"root","kind":"api"}`},
@@ -93,6 +95,7 @@ func TestValidPayloadsWithoutSession(t *testing.T) {
 		payload string
 	}{
 		{EventSessionStarted, `{"title":"test","agent":"fixture","task_id":18446744073709551615}`},
+		{EventSessionStarted, `{"title":"test","agent":"fixture","import_job_id":18446744073709551615}`},
 		{EventEdgeAdded, `{"from":"a","to":"b","kind":"imports"}`},
 		{EventNodeStatusChanged, `{"id":"a","status":"blocked"}`},
 		{EventNodeStatusChanged, `{"id":"a","status":"running"}`},

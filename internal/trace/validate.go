@@ -35,6 +35,9 @@ func (p SessionStarted) validate() error {
 	if p.TaskID != nil && *p.TaskID == 0 {
 		return errors.New("task_id must be positive")
 	}
+	if p.ImportJobID != nil && *p.ImportJobID == 0 {
+		return errors.New("import_job_id must be positive")
+	}
 	return nil
 }
 

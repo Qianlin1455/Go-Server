@@ -22,10 +22,8 @@ func Apply(state SessionState, event Event) (SessionState, error) {
 	p.state.Nodes = maps.Clone(state.Nodes)
 	p.state.Edges = slices.Clone(state.Edges)
 	p.state.Checks = slices.Clone(state.Checks)
-	if state.TaskID != nil {
-		id := *state.TaskID
-		p.state.TaskID = &id
-	}
+	p.state.TaskID = cloneID(state.TaskID)
+	p.state.ImportJobID = cloneID(state.ImportJobID)
 	if err := p.advance(event); err != nil {
 		return state, err
 	}
@@ -102,16 +100,21 @@ func applyPayload[T Payload](payload Payload, change func(T) error) error {
 	return change(value)
 }
 
+func cloneID(id *uint64) *uint64 {
+	if id == nil {
+		return nil
+	}
+	value := *id
+	return &value
+}
+
 func (p *projection) start(event SessionStarted) error {
 	p.state = SessionState{
 		Agent: event.Agent, Status: SessionStatusRunning,
+		TaskID: cloneID(event.TaskID), ImportJobID: cloneID(event.ImportJobID),
 		Nodes: map[NodeID]Node{
 			RootNodeID: {ID: RootNodeID, Kind: NodeKindRoot, Label: event.Title, CreatedSeq: 1},
 		},
-	}
-	if event.TaskID != nil {
-		id := *event.TaskID
-		p.state.TaskID = &id
 	}
 	return nil
 }

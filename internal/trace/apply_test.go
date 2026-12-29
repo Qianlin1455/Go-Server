@@ -115,6 +115,8 @@ func TestSnapshotIsolation(t *testing.T) {
 	start := events[0].Payload.(SessionStarted)
 	id := uint64(42)
 	start.TaskID = &id
+	jobID := uint64(15)
+	start.ImportJobID = &jobID
 	events[0].Payload = &start
 	before := mustReplay(t, events[:8])
 	want := mustReplay(t, events[:8])
@@ -128,6 +130,10 @@ func TestSnapshotIsolation(t *testing.T) {
 	after.Edges[0].From = "edited"
 	after.Checks[0].Result = CheckResultPassed
 	*after.TaskID = 77
+	*after.ImportJobID = 99
+	if jobID != 15 || *before.ImportJobID != 15 {
+		t.Fatal("import job ID shared across snapshots or events")
+	}
 	if id != 42 || !reflect.DeepEqual(before, want) || !reflect.DeepEqual(mustReplay(t, events[:8]), want) {
 		t.Fatal("snapshots share mutable data with each other or with the input")
 	}

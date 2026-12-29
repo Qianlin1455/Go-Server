@@ -51,7 +51,7 @@ P1 已实现 [单条事件解码和校验](../../internal/trace/decode.go)、[�
 
 | 类型 | payload | 状态变化 |
 |---|---|---|
-| `session.started` | `title, agent, task_id?, import_job_id?` | 创建 `root` 并进入 `running`。任务应属于同一用户和项目。快照绑定到 P4 实现，P1 明确拒绝该可选参数 |
+| `session.started` | `title, agent, task_id?, import_job_id?` | 创建 `root` 并进入 `running`。任务应属于同一用户和项目。可指定同用户同项目的成功导入任务，版本由服务端读取 |
 | `node.added` | `id, kind, parent_id, label` | 节点 ID 在会话内唯一。父节点必须先存在，自动增加一条父指向子的 `contains` 边。类型限 `feature / api / symbol / file` |
 | `edge.added` | `from, to, kind, location_id?` | 两端须存在，`kind` 为 `calls / imports`。定位节点须为文件。调用图允许环。按端点、类型和位置去重显示 |
 | `check.reported` | `node_id, name, result, summary` | 引用已存在节点，追加 `passed / failed / not_run`，保留历史。“未运行”与“无记录”分别展示 |

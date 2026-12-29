@@ -90,7 +90,7 @@ func TestDecodeEventStrict(t *testing.T) {
 		{"null payload", `{"v":1,"operation_id":"x","type":"session.started","payload":null}`},
 		{"array payload", `{"v":1,"operation_id":"x","type":"session.started","payload":[]}`},
 		{"null optional", strings.Replace(start, `"agent"`, `"task_id":null,"agent"`, 1)},
-		{"unsupported snapshot", strings.Replace(start, `"agent"`, `"import_job_id":1,"agent"`, 1)},
+		{"client-supplied revision", strings.Replace(start, `"agent"`, `"revision_sha":"abc","agent"`, 1)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			event, err := DecodeEvent([]byte(tc.raw))
