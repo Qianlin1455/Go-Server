@@ -1,5 +1,11 @@
 package trace
 
+import (
+	"cmp"
+	"maps"
+	"slices"
+)
+
 // SessionState is the projection of one ordered event stream through LastSeq.
 // The root label holds the session title. Its status comes from the session.
 type SessionState struct {
@@ -10,8 +16,19 @@ type SessionState struct {
 	LastSeq uint64
 
 	Nodes  map[NodeID]Node
-	Edges  []Edge
+	Edges  []Edge  // First appearance order, including derived contains edges.
 	Checks []Check // Keep every report in order, including repeated checks.
+}
+
+// OrderedNodes returns a separate list in creation order for snapshot output.
+// IDs break ties so even manually constructed states have a stable order.
+func (s SessionState) OrderedNodes() []Node {
+	return slices.SortedFunc(maps.Values(s.Nodes), func(a, b Node) int {
+		if order := cmp.Compare(a.CreatedSeq, b.CreatedSeq); order != 0 {
+			return order
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
 }
 
 // NodeKindRoot is created by session.started only.
