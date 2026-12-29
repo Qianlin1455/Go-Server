@@ -91,4 +91,4 @@ P1 已实现 [单条事件解码和校验](../../internal/trace/decode.go)、[�
 | 9 | 完成功能 | 6 / 5 / 1 | 功能 `done`，会话仍在执行 |
 | 10 | 结束调查 | 6 / 5 / 1 | `completed`，测试仍未运行，业务任务更新数为 0 |
 
-02.2 已实现 [TestReplayDemo、TestReplayInvalidReference 和 TestReplayAfterFinish](../../internal/trace/replay_test.go)。后续在存储层检查原样重发 10 条后新增 0 条、同键改内容冲突、重试首事件不重复建会话、写失败后无序号间隙。
+02.2 已实现 [TestReplayDemo、TestReplayInvalidReference 和 TestReplayAfterFinish](../../internal/trace/replay_test.go)。[HTTP 复测](../../scripts/e2e/trace-replay.ps1)和[并发实测](../../internal/service/trace_concurrency_test.go)覆盖重发不新增、同键冲突、重试首事件与中途写失败。流、文件和问答路径见 [API](./api.md)。

@@ -1,10 +1,17 @@
-# Go-Server v2.0 开发交接 · P1 PR 03
+# Go-Server v2.0 开发交接
+
+P1–P5 的实现集中在 [PR #3](https://github.com/Qianlin1455/Go-Server/pull/3)。分支 `feat/trace-migration-03-1`，基于 `test/trace-replay-02-3`。开发路线中的 PR 编号是模块划分。完整启动见 [README](../../README.md)，验收结果与跳过项见[测试矩阵](./acceptance.md)。
+
+- P2 先读 [MCP 接入与故障恢复](./mcp.md)，再对照[两次实际调查](../../改动/06.4-两次真实调查与离线恢复实测.md)。
+- P3 可先看[浏览器演示与延迟](./workbench.md)，按序号跟到[服务端事件流](../../internal/handler/trace_stream.go)。
+- P4 先核对[固定快照和引用规则](./evidence.md)，再看[任务复盘](../../改动/12.4-读取最新版本后确认完成任务.md)。
+- P5 对照[性能记录](./performance.md)、[运行手册](./operations.md)、[备份](./migration.md)、[应用回滚](./rollback.md)和[发布说明](./release-v2.0.0.md)。
 
 **工作目录**　`E:\Go-Server`。P0 提交 `9b60611`，基于 `main` 的 `d7aebf9`。02.1–02.2 已随 [PR #1](https://github.com/Qianlin1455/Go-Server/pull/1) 合并，02.3 从 `3f7aaa6` 建立 `test/trace-replay-02-3` 分支。接手先运行 `git status -sb` 和 `git log -3 --oneline`，以现场状态为准，保留尚未提交的改动。
 
 ## 按这个顺序阅读
 
-1. [开发路线](../Go-Server-v2.0改造方案与开发路线.md#learn-p1) 中的 PR 03，核对 03.1–03.4 的范围。
+1. [开发路线](../Go-Server-v2.0改造方案与开发路线.md#learn-p1) 中的阶段清单，按需打开[分步笔记](../../改动/README.md)。
 2. [本项目事件协议](./protocol-v1.md) 和 [10 条演示事件](../Go-Server-v2.0-trace-demo.json)，以这两份文件作为实现和验收依据。
 3. [P0 基线](./baseline.md) 记录了 v1 回归和隔离测试环境。现在最新迁移为 000018，验证数据库功能时使用单独的测试实例。
 

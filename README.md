@@ -1,13 +1,53 @@
-# Go-Server
+# Go-Server v2.0
 
-Go-Server 是一个基于 Go 的异步源码导入与 AI 源码问答后端。它把 GitHub 公开仓库的固定 Revision 导入为可检索快照，让客户端能按文件和行号核验 AI 回答。项目、会话、消息、任务与实践证据构成另一条业务闭环，支持从讨论创建任务，再查看完成证据和状态审计。
+Go-Server 把 Coding Agent 主动上报的事件还原成任务地图。用时间轴重走一次调查，沿调用边查看当时的代码，再决定哪些检查可以作为任务证据。原有的 GitHub 导入、项目问答、会话消息和任务复盘继续使用 `/api/v1`。
 
-v1.0 采用**单仓库、单体分层架构**。HTTP API、Publisher、Consumer 和独立 Worker 是共享领域代码与 MySQL Schema 的不同进程入口。仓库提供 HTTP API，使用 Apifox、curl 等客户端即可调用。
+[三分钟演示](./docs/trace/workbench.md#三分钟演示) · [MCP 接入](./docs/trace/mcp.md) · [事件 API](./docs/trace/api.md) · [节点问答](./docs/trace/evidence.md) · [验收记录](./docs/trace/acceptance.md) · [学习笔记](./改动/README.md) · [发布说明](./docs/trace/release-v2.0.0.md)
+
+![十条示例事件重建的层级图、来源事件与检查状态](./docs/trace/workbench.png)
+
+## 先试一次
+
+**只看示例**　使用 Node.js 24、npm 11，从仓库根目录执行 `npm --prefix web ci` 和 `npm --prefix web run dev`。打开 [本机工作台](http://127.0.0.1:5173/app/)（若被占用，以终端端口为准）。切到调用视图，将时间轴从 6 推进到 7，点击出现的调用边。示例只含事件，不含 Git 快照或模型答案。
+
+**用本机数据库跟踪真实执行**　先按下方“本地运行”的第 1 步准备 MySQL、迁移和环境变量。JWT_SECRET 至少 32 字节。在仓库根目录执行
+
+```powershell
+npm --prefix web ci
+npm --prefix web run build
+go run ./cmd/server
+```
+
+打开 [同源工作台](http://127.0.0.1:8080/app/)。无需启动 Kafka、Redis 或配置模型即可注册、登录、创建项目、采集与回放。可选的源码导入仍需仓库绑定、限流和后台处理。首次体验可在另一 PowerShell 7.2+ 终端用专用新用户生成演示数据。
+
+```powershell
+$env:TRACE_API_URL = 'http://127.0.0.1:8080'
+$v1 = "$env:TRACE_API_URL/api/v1"
+$email = Read-Host '新测试用户的邮箱'
+$login = @{ email=$email; password=(Read-Host '设置测试密码' -MaskInput) }
+$register = $login + @{ username=('trace_' + [guid]::NewGuid().ToString('N').Substring(0,10)) }
+$null = Invoke-RestMethod "$v1/auth/register" -Method Post -ContentType application/json -Body ($register | ConvertTo-Json)
+$env:TRACE_TOKEN = (Invoke-RestMethod "$v1/auth/login" -Method Post -ContentType application/json -Body ($login | ConvertTo-Json)).data.access_token
+Remove-Variable login, register
+$headers = @{ Authorization="Bearer $env:TRACE_TOKEN" }
+$env:TRACE_USER_ID = [string](Invoke-RestMethod "$v1/users/me" -Headers $headers).data.user_id
+$env:TRACE_PROJECT_ID = [string](Invoke-RestMethod "$v1/projects" -Method Post -Headers $headers -ContentType application/json -Body '{"name":"Trace Demo"}').data.id
+$demo = ./scripts/e2e/trace-replay.ps1
+"$env:TRACE_API_URL/app/#/projects/$env:TRACE_PROJECT_ID/$($demo.SessionId)"
+```
+
+在页面用刚才的账号登录。脚本创建一个新会话，十条上报重发后仍是十条，图含六个节点、五条层级边和一条调用边。它会写入所选项目，未运行的检查保留原状态。跟踪 Agent 请按 [SDK 与 Codex 配置](./docs/trace/mcp.md)接入。模型只在用户主动提问且证据充足时接收选中范围的数据。详见[数据保留与日志](./docs/trace/operations.md)。
+
+**构建和回滚**　运行 `./scripts/build-v2.ps1` 生成当前平台的 API、MCP、Web、迁移和校验清单。从输出目录启动 server 即可加载打包的工作台。升级先读[备份与恢复](./docs/trace/migration.md)，故障切换见[回滚演练](./docs/trace/rollback.md)。
+
+沿用单仓库、分层架构。API、Publisher、Consumer 和独立 Worker 共享 Go 领域代码及 MySQL 表。MCP 是调用 API 的独立进程。
 
 ## 核心能力
 
 | 模块 | 当前能力 |
 | --- | --- |
+| Agent 观测 | 六个 MCP 工具，有序待发、操作去重、会话与事件分页、图回放和 SSE。 |
+| 工作台与节点问答 | React Flow 展示层级与调用关系，按序号回放。按指定版本定位源码并核对引用，人工确认证据和完成业务任务。 |
 | 认证与资源归属 | 注册、登录、bcrypt 密码哈希、JWT 鉴权和当前用户查询。私有接口从认证上下文获取用户 ID。 |
 | 项目、会话与消息 | 创建项目、分页列表和详情。会话可在创建时关联项目，支持项目内会话列表、发送消息和历史分页。消息写入与会话更新时间在同一事务提交。 |
 | 实践任务与证据 | 创建任务、按状态筛选列表、CAS 更新状态。`todo → doing`、`doing → todo`、`doing → done` 合法，`done` 要求至少一条 `submitted` 证据，且为终态。成功的状态变更与审计记录一起提交。只读复盘返回任务、仍可访问的来源消息、证据和审计。 |
@@ -21,6 +61,13 @@ v1.0 采用**单仓库、单体分层架构**。HTTP API、Publisher、Consumer 
 
 ```mermaid
 flowchart LR
+    Agent["Codex 等 Agent"] -->|stdio| MCP["MCP 与本机待发队列"]
+    MCP -->|JWT + HTTP| API
+    API --> Trace["会话行锁与事件回放"]
+    Trace --> DB
+    Trace -->|提交后通知| SSE["SSE 与按序补读"]
+    SSE --> Web["React 任务地图与时间轴"]
+    Web -->|查图、查源码、确认证据| API
     Client["HTTP 客户端"] --> API["Gin Handler 与 JWT"]
     API --> Domain["业务 Service"]
     Domain --> Repo["Repository"]
@@ -59,6 +106,7 @@ Ask 最多选取 4 个片段，每段不超过 4 KiB，源码总量最多 16 KiB
 
 ## 技术栈与目录
 
+- MCP Go SDK 1.9.1，React、TypeScript、Vite、React Flow、Dagre 和 SSE。Web 精确依赖见 [package-lock.json](./web/package-lock.json)。
 - Go **1.27.1**，以 `go.mod` 为准；Gin **1.12.0**、GORM **1.31.2** 与 MySQL Driver。
 - MySQL 8.0 与版本化 SQL Migration；Redis 7 Alpine 与 go-redis/v9；Kafka 4.4.0 Compose 镜像与 IBM Sarama。
 - golang-jwt/jwt/v5、bcrypt、`golang.org/x/sync/singleflight`；LLM 客户端基于标准库 `net/http` 和 JSON。
@@ -66,7 +114,8 @@ Ask 最多选取 4 个片段，每段不超过 4 KiB，源码总量最多 16 KiB
 
 ```text
 cmd/
-  server/           Gin API 与组件组装
+  server/           Gin API 与工作台托管
+  trace-mcp/        stdio 工具适配器
   publisher/        MySQL Outbox → Kafka
   consumer/         Kafka 消费、Runner 调用与 DLQ
   worker/           可选的 MySQL 轮询导入 Worker
@@ -77,6 +126,8 @@ internal/
   database/ cache/ ratelimit/ idempotency/
   githubclient/ llmclient/              GitHub 与模型 HTTP 客户端
   worker/ publisher/ consumer/         异步执行和交付
+  trace/ tracemcp/                      事件领域模型与适配器
+web/                工作台、演示数据入口和浏览器测试
 events/             ImportRequested 与 DLQ 消息定义
 migrations/         000001–000018，配套 up/down SQL
 scripts/e2e/        导入主链路与故障注入
@@ -111,6 +162,9 @@ $env:JWT_SECRET = Read-Host 'JWT signing secret' -MaskInput
 | `WORKER_MODE`、`WORKER_SHUTDOWN_GRACE` | 独立 Worker 必须设置 `source-import`，排空时间默认 `15s`。 |
 | `GITHUB_TOKEN` | 可选，HTTP 绑定和源码导入进程构造 GitHub 客户端时读取。 |
 | `AI_BASE_URL`、`AI_MODEL`、`AI_API_KEY` | 三项均空时关闭 AI，部分配置或配置非法时 HTTP 进程启动失败。Base URL 示例为 `https://api.example.com/v1`，客户端追加 `/chat/completions`。本地 loopback 可使用 HTTP。 |
+| `SERVER_ADDR` | 默认 `127.0.0.1:8080`。容器内若需对外提供服务，显式设置监听地址并限制网络入口。 |
+| `TRACE_ENABLED`、`TRACE_STREAM_ENABLED` | 默认均开启。修改后重启。后者关闭时改用事件轮询，前者关闭时保留原有 API。 |
+| `WEB_DIST` | 缺省尝试工作目录下的 `web/dist`，无构建时仅开放 API。显式路径需要包含 index.html。 |
 | `DEBUG_POOL` | 非空时 HTTP 进程每 5 秒记录 MySQL 连接池统计。 |
 
 ### 2. Redis、Kafka 和 Topic
@@ -146,7 +200,7 @@ go run ./cmd/publisher
 go run ./cmd/consumer
 ```
 
-HTTP 监听 `:8080`，`GET /healthz` 可探测 HTTP 服务。Kafka 导入链路使用 Publisher 和 Consumer，Consumer 已包含 Runner。独立 Worker 可直接在 MySQL 轮询和恢复任务；演示 Kafka 链路时只启动上面的三个进程，便于观测领取路径。
+HTTP 默认监听 `127.0.0.1:8080`，`GET /healthz` 可探测 HTTP 服务。Kafka 导入链路使用 Publisher 和 Consumer，Consumer 已包含 Runner。独立 Worker 可直接在 MySQL 轮询和恢复任务；演示 Kafka 链路时只启动上面的三个进程，便于观测领取路径。
 
 ```powershell
 $env:WORKER_MODE = 'source-import'
@@ -220,4 +274,4 @@ go test -race -p 1 ./internal/service ./internal/handler ./internal/llmclient ./
 
 在 PowerShell 7 的隔离环境可依次运行 `./scripts/e2e/01-up.ps1`、`./scripts/e2e/02-happy.ps1` 和 `./scripts/e2e/99-down.ps1`。脚本使用 Compose 服务名及宿主端口，启动前应预留这些资源。故障脚本覆盖强杀 Consumer 内的 Worker、Kafka 停机补发、并发幂等和成功事件重投。真实模型冒烟需额外配置 AI 三项并显式设置 `AI_LIVE_TEST=1`。详见 [实验记录](docs/experiments/kafka-outbox.md)、[可靠性验证](docs/g1-2-reliability.md)和 [LLM Client](docs/llm-client.md)。
 
-v1.0 提供单轮源码问答和任务证据复盘。项目改名 HTTP 接口、归档恢复、独立评审、自动 DLQ 重放、多轮/Agent/工具调用、前端与生产级多机高可用属于后续边界。业务约束和逐项交付状态见 [PRD](PRD.md)，GitHub 配额与客户端行为见 [GitHub API Client](docs/github-api-client.md)。
+v1.0 提供单轮源码问答和任务证据复盘。项目改名 HTTP 接口、归档恢复、独立评审、自动 DLQ 重放、多轮对话与生产级多机高可用仍待扩展。v2.0 的观测以 Agent 主动调用六个上报工具为前提。业务约束和逐项交付状态见 [PRD](PRD.md)，GitHub 配额与客户端行为见 [GitHub API Client](docs/github-api-client.md)。
