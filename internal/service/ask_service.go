@@ -41,14 +41,19 @@ func (s *AskService) Ask(ctx context.Context, input AskInput) (AnswerResponse, e
 	if parentErr := ctx.Err(); parentErr != nil {
 		return AnswerResponse{}, parentErr
 	}
-	if err != nil && !errors.Is(err, ErrInsufficientEvidence) {
+	if errors.Is(err, ErrInsufficientEvidence) {
+		evidence.InsufficientEvidence = true
+	} else if err != nil {
 		return AnswerResponse{}, err
 	}
+	return s.answerEvidence(ctx, input.Question, evidence)
+}
+
+// answerEvidence accepts only server-selected, authorized matches. Both ask
+// routes ground the model's references against this request's fresh ID map.
+func (s *AskService) answerEvidence(ctx context.Context, question string, evidence AskEvidenceResult) (AnswerResponse, error) {
 	result := AnswerResponse{ImportJobID: evidence.ImportJobID, RevisionSHA: evidence.RevisionSHA}
-	if errors.Is(err, ErrInsufficientEvidence) || evidence.InsufficientEvidence {
-		return insufficientAnswer(result), nil
-	}
-	prompt, err := BuildAskPrompt(input.Question, evidence)
+	prompt, err := BuildAskPrompt(question, evidence)
 	if errors.Is(err, ErrInsufficientEvidence) {
 		return insufficientAnswer(result), nil
 	}
@@ -59,6 +64,9 @@ func (s *AskService) Ask(ctx context.Context, input AskInput) (AnswerResponse, e
 	}
 	if err := ctx.Err(); err != nil {
 		return AnswerResponse{}, err
+	}
+	if s.complete == nil {
+		return AnswerResponse{}, llmclient.ErrDisabled
 	}
 	modelResponse, err := s.complete.Complete(ctx, prompt)
 	if parentErr := ctx.Err(); parentErr != nil {

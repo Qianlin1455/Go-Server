@@ -10,6 +10,11 @@
 | GET | S | id、标题、状态、agent、last_seq、时间和可选关联 |
 | GET | S/events?after_seq=0&limit=100 | events、last_seq、has_more、status。严格大于游标，最多 200 条 |
 | GET | S/graph | as_of_seq、nodes、edges、checks、status、agent 和可选关联及 summary |
+| GET | S/stream?after_seq=0 | SSE 的 id 为序号、event 为 trace、data 为单条事件。已结束且追平返回 204 |
+| GET | S/nodes/:nid/source | [固定快照内的位置与候选文件](./evidence.md) |
+| POST | S/nodes/:nid/ask | 只接受 question，返回回答及可核验引用，证据不足返回 INSUFFICIENT_EVIDENCE |
+
+浏览器使用带 Authorization 的 fetch 读取流。10 秒心跳以冒号开头。断开后把最后成功应用的序号放在 after_seq，服务端不会自动读取 Last-Event-ID。流不可用时用事件列表补读。接口总开关 TRACE_ENABLED 和流开关 TRACE_STREAM_ENABLED 默认开启。
 
 成功返回 `{"code":"SUCCESS","data":…}`。数据库 ID 与序号在响应中均为十进制字符串，版本和行号为数字。创建时可选的 task_id、import_job_id 输入为正整数。读接口不能原封不动用来重试，发送方应保留原始请求。列表按更新时间及 ID 倒序返回，活跃会话可能跨页移动，刷新时从首页重新加载。
 

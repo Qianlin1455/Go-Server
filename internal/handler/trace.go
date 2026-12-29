@@ -21,7 +21,10 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type TraceHandler struct{ svc *service.TraceService }
+type TraceHandler struct {
+	svc     *service.TraceService
+	signals traceSignals
+}
 
 func NewTraceHandler(s *service.TraceService) *TraceHandler { return &TraceHandler{svc: s} }
 
@@ -129,6 +132,9 @@ func (h *TraceHandler) write(c *gin.Context) {
 	}
 	c.Set("trace_seq", receipt.Seq)
 	c.Set("trace_duplicate", receipt.Duplicate)
+	if !receipt.Duplicate {
+		h.signals.wake(scope.SessionID)
+	}
 	c.JSON(status, gin.H{"code": "SUCCESS", "data": receipt})
 }
 

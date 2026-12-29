@@ -190,7 +190,8 @@ func main() {
 		}
 		completer = client
 	}
-	askHandler := handler.NewAskHandler(service.NewAskService(sourceService, completer))
+	askSvc := service.NewAskService(sourceService, completer)
+	askHandler := handler.NewAskHandler(askSvc)
 
 	authService := service.NewAuthService(db, jwtManager)
 	authHandler := handler.NewAuthHandler(authService)
@@ -242,6 +243,8 @@ func main() {
 	// 4. 创建 Gin Engine
 	// ========================================
 	r := gin.New()
+	// Keep percent-encoded slashes in a node ID inside one path segment.
+	r.UseRawPath = true
 
 	// 不信任任意代理，适用于当前本地开发环境
 	if err := r.SetTrustedProxies(nil); err != nil {
@@ -265,21 +268,21 @@ func main() {
 		)
 	}))
 
-	r.Use(midware.Timeout(12 * time.Second))
+	ordinary := r.Group("", midware.Timeout(12*time.Second))
 
 	// ========================================
 	// 6. 注册公共路由
 	// ========================================
-	r.GET("/healthz", handler.HandleHealthz)
+	ordinary.GET("/healthz", handler.HandleHealthz)
 
-	auth := r.Group("/api/v1/auth")
+	auth := ordinary.Group("/api/v1/auth")
 	{
 		auth.POST("/register", authHandler.Register)
 		auth.POST("/login", authHandler.Login)
 	}
 
 	// 需要 JWT 才能访问的私有路由
-	private := r.Group("/api/v1")
+	private := ordinary.Group("/api/v1")
 	private.Use(midware.JWTAuth(jwtManager))
 	{
 		private.GET("/users/me", handler.HandleMe)
@@ -348,7 +351,12 @@ func main() {
 		askHandler.RegisterRoutes(private)
 		if enabled("TRACE_ENABLED", true) {
 			traceSvc := service.NewTraceService(db)
-			handler.NewTraceHandler(traceSvc).RegisterRoutes(private)
+			traces := handler.NewTraceHandler(traceSvc)
+			traces.RegisterRoutes(private)
+			handler.NewTraceEvidenceHandler(service.NewTraceEvidenceService(traceSvc, askSvc)).RegisterRoutes(private)
+			if enabled("TRACE_STREAM_ENABLED", true) {
+				traces.RegisterStream(r.Group("/api/v1", midware.JWTAuth(jwtManager)))
+			}
 		}
 	}
 	// ========================================

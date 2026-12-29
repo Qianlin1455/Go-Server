@@ -53,6 +53,12 @@ func (m *JWTManager) Generate(userID uint64) (string, error) {
 
 // 验证JWT，成功返回userID
 func (m *JWTManager) Verify(tokenString string) (uint64, error) {
+	id, _, err := m.VerifyWithExpiry(tokenString)
+	return id, err
+}
+
+// VerifyWithExpiry returns the deadline from the same verified claims.
+func (m *JWTManager) VerifyWithExpiry(tokenString string) (uint64, time.Time, error) {
 	claims := &jwt.RegisteredClaims{}
 	token, err := jwt.ParseWithClaims(
 		tokenString,
@@ -66,18 +72,18 @@ func (m *JWTManager) Verify(tokenString string) (uint64, error) {
 		jwt.WithIssuedAt(),
 	)
 	if err != nil {
-		return 0, fmt.Errorf("%w: %w", ErrInvalidToken, err)
+		return 0, time.Time{}, fmt.Errorf("%w: %w", ErrInvalidToken, err)
 	}
-	if !token.Valid {
-		return 0, ErrInvalidToken
+	if !token.Valid || claims.ExpiresAt == nil {
+		return 0, time.Time{}, ErrInvalidToken
 	}
 
 	userID, err := strconv.ParseUint(claims.Subject, 10, 64)
 	if err != nil || userID == 0 {
-		return 0, ErrInvalidToken
+		return 0, time.Time{}, ErrInvalidToken
 	}
 
-	return userID, nil
+	return userID, claims.ExpiresAt.Time, nil
 }
 
 func (m *JWTManager) ExpiresInSeconds() int64 {
